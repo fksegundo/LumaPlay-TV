@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>VidaaStream IPTV</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="stylesheet" href="css/tv.css?v=6">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Sidebar -->
+    <nav id="sidebar" class="sidebar" aria-label="Menu Principal">
+      <div class="brand">
+        <div class="brand-logo">VS</div>
+        <div class="brand-name">VidaaStream</div>
+      </div>
+      <div class="nav-list">
+        <button class="nav-item focusable" data-nav="home" data-zone="sidebar">
+          <span class="nav-icon">&#8962;</span>
+          <span class="nav-label">Início</span>
+        </button>
+        <button class="nav-item focusable" data-nav="live" data-zone="sidebar">
+          <span class="nav-icon">&#9654;</span>
+          <span class="nav-label">TV ao Vivo</span>
+        </button>
+        <button class="nav-item focusable" data-nav="vod" data-zone="sidebar">
+          <span class="nav-icon">&#127916;</span>
+          <span class="nav-label">Filmes</span>
+        </button>
+        <button class="nav-item focusable" data-nav="series" data-zone="sidebar">
+          <span class="nav-icon">&#128250;</span>
+          <span class="nav-label">Séries</span>
+        </button>
+        <button class="nav-item focusable" data-nav="streaming" data-zone="sidebar">
+          <span class="nav-icon">&#127918;</span>
+          <span class="nav-label">Live Streaming</span>
+        </button>
+        <button class="nav-item focusable" data-nav="search" data-zone="sidebar">
+          <span class="nav-icon">&#128269;</span>
+          <span class="nav-label">Busca</span>
+        </button>
+        <button class="nav-item focusable" data-nav="settings" data-zone="sidebar">
+          <span class="nav-icon">&#9881;</span>
+          <span class="nav-label">Configurações</span>
+        </button>
+      </div>
+      <div class="sidebar-footer">
+        <div id="clock" class="clock">--:--</div>
+      </div>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main id="main" class="main-content">
+      <div id="view-container" class="view-container">
+        <div class="loading-screen">
+          <div class="spinner"></div>
+          <p>Carregando VidaaStream...</p>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Fullscreen Video Player Overlay -->
+  <div id="player-overlay" class="player-overlay hidden">
+    <video id="video-el" class="video-el" playsinline autoplay></video>
+    <div id="embed-frame-wrap" class="embed-frame-wrap hidden">
+      <div id="embed-topbar" class="embed-topbar">
+        <span id="embed-title" class="embed-title">Live</span>
+        <button id="embed-close-btn" class="btn btn-primary focusable" data-zone="embed">&#8592; Sair da Live</button>
+      </div>
+      <iframe id="embed-iframe" class="embed-iframe" allowfullscreen allow="autoplay; fullscreen; encrypted-media"></iframe>
+    </div>
+
+    <div id="player-loading" class="player-loading hidden">
+      <div class="spinner"></div>
+      <div id="player-loading-text">Carregando stream...</div>
+    </div>
+
+    <div id="player-error" class="player-error hidden">
+      <div class="player-error-box">
+        <h3 id="player-error-title">Erro na reprodução</h3>
+        <p id="player-error-msg"></p>
+        <div class="player-error-actions">
+          <button id="player-retry-btn" class="btn btn-primary focusable" data-zone="player-error">Tentar Novamente</button>
+          <button id="player-close-err-btn" class="btn focusable" data-zone="player-error">Voltar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Skip Intro / Recap / Outro Button (Netflix-style) -->
+    <button id="skip-intro-btn" class="skip-intro-btn focusable hidden" data-zone="skip-intro">&#9197; Pular Abertura</button>
+
+    <!-- Next Episode Prompt (Series) -->
+    <div id="next-ep-banner" class="next-ep-banner hidden">
+      <div class="next-ep-info">
+        <span class="next-ep-kicker">PRÓXIMO EPISÓDIO</span>
+        <strong id="next-ep-title"></strong>
+      </div>
+      <div class="next-ep-actions">
+        <button id="next-ep-play-btn" class="btn btn-primary focusable" data-zone="next-ep">Assistir Agora</button>
+        <button id="next-ep-cancel-btn" class="btn focusable" data-zone="next-ep">Fechar</button>
+      </div>
+    </div>
+
+    <!-- Mini Channel List Drawer (TiviMate-style, left side for Live TV) -->
+    <div id="channel-drawer" class="channel-drawer hidden">
+      <div class="track-drawer-header">
+        <h3 id="channel-drawer-title">Canais</h3>
+        <button id="channel-drawer-fav-toggle" class="btn focusable" data-zone="channel-drawer">&#9733; Favoritos</button>
+      </div>
+      <div id="channel-drawer-list" class="track-drawer-list"></div>
+    </div>
+
+    <!-- Track Selector Drawer (Audio / Subtitles) -->
+    <div id="track-drawer" class="track-drawer hidden">
+      <div class="track-drawer-header">
+        <h3 id="track-drawer-title">Faixas</h3>
+        <button id="track-drawer-close" class="btn focusable" data-zone="track-drawer">&#10005; Fechar</button>
+      </div>
+      <div id="track-drawer-list" class="track-drawer-list"></div>
+    </div>
+
+    <!-- Player OSD -->
+    <div id="player-osd" class="player-osd hidden">
+      <div class="osd-top">
+        <div class="osd-meta">
+          <div class="osd-badges-row">
+            <span id="osd-badge" class="osd-badge">AO VIVO</span>
+            <span id="osd-res-badge" class="osd-res-badge hidden">HD</span>
+            <span id="osd-ends-at" class="osd-ends-at hidden"></span>
+          </div>
+          <h2 id="osd-title">Título</h2>
+          <p id="osd-subtitle"></p>
+        </div>
+        <div class="osd-top-right">
+          <span id="osd-clock" class="osd-clock">--:--</span>
+        </div>
+      </div>
+
+      <div class="osd-bottom">
+        <div id="osd-progress-wrap" class="osd-progress-wrap">
+          <span id="osd-time-cur" class="osd-time">00:00</span>
+          <div id="osd-seekbar" class="osd-bar-bg focusable" tabindex="0" role="slider" aria-label="Linha do tempo" data-zone="osd">
+            <div id="osd-bar-fill" class="osd-bar-fill"></div>
+            <div id="osd-bar-thumb" class="osd-bar-thumb">
+              <span id="osd-bar-tooltip" class="osd-bar-tooltip">00:00</span>
+            </div>
+          </div>
+          <span id="osd-time-dur" class="osd-time">00:00</span>
+        </div>
+
+        <div class="osd-controls">
+          <button id="osd-back-btn" class="osd-btn focusable" data-zone="osd">&#8592; Voltar</button>
+          <button id="osd-rw-btn" class="osd-btn focusable" data-zone="osd">&#9664;&#9664; -15s</button>
+          <button id="osd-play-btn" class="osd-btn osd-btn-main focusable" data-zone="osd">&#10074;&#10074; Pausar</button>
+          <button id="osd-ff-btn" class="osd-btn focusable" data-zone="osd">+15s &#9654;&#9654;</button>
+          <button id="osd-prev-ch-btn" class="osd-btn focusable hidden" data-zone="osd">&#9650; Canal Ant.</button>
+          <button id="osd-next-ch-btn" class="osd-btn focusable hidden" data-zone="osd">&#9660; Próx. Canal</button>
+          <button id="osd-ch-list-btn" class="osd-btn focusable hidden" data-zone="osd">&#9776; Canais</button>
+          <button id="osd-fav-btn" class="osd-btn focusable" data-zone="osd">&#9734; Favoritar</button>
+          <button id="osd-options-btn" class="osd-btn focusable" data-zone="osd">&#9881; Opções</button>
+          <button id="osd-next-ep-btn" class="osd-btn focusable hidden" data-zone="osd">Próx. Episódio &#9654;</button>
+        </div>
+
+        <div class="osd-hints">
+          <span>&#9664; Mini-Lista (Ao Vivo) / -15s</span>
+          <span>&#9650;&#9660; Zapping (Ao Vivo)</span>
+          <span>OK Pausar / Menu</span>
+          <span>VOLTAR Sair</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Core Scripts (ES2018 compatible, no bundler required) -->
+  <script src="js/storage.js?v=6"></script>
+  <script src="js/xtream.js?v=6"></script>
+  <script src="js/skip.js?v=6"></script>
+  <script src="js/remote.js?v=6"></script>
+  <script src="js/player.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
+</body>
+</html>

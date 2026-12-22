@@ -1,0 +1,44 @@
+#!/bin/sh
+# VidaaStream CGI: Read/Write Xtream Codes config in /etc/xtream-app.json
+
+CONFIG_FILE="/etc/xtream-app.json"
+
+printf "Content-Type: application/json; charset=utf-8\r\n"
+printf "Cache-Control: no-store\r\n"
+printf "Access-Control-Allow-Origin: *\r\n"
+printf "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+printf "Access-Control-Allow-Headers: Content-Type\r\n\r\n"
+
+case "$REQUEST_METHOD" in
+  OPTIONS)
+    exit 0
+    ;;
+  GET)
+    if [ -f "$CONFIG_FILE" ]; then
+      cat "$CONFIG_FILE"
+    else
+      printf '{"server":"","username":"","password":"","useProxy":true}\n'
+    fi
+    ;;
+  POST)
+    LEN="${CONTENT_LENGTH:-0}"
+    if [ "$LEN" -le 0 ] || [ "$LEN" -gt 4096 ]; then
+      printf '{"error":"invalid_length"}\n'
+      exit 0
+    fi
+    BODY=$(dd bs=1 count="$LEN" 2>/dev/null)
+    case "$BODY" in
+      *\"server\"*\"username\"*\"password\"*)
+        umask 077
+        printf '%s\n' "$BODY" > "$CONFIG_FILE"
+        printf '{"ok":true}\n'
+        ;;
+      *)
+        printf '{"error":"invalid_payload"}\n'
+        ;;
+    esac
+    ;;
+  *)
+    printf '{"error":"method_not_allowed"}\n'
+    ;;
+esac

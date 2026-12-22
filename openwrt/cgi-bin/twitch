@@ -1,0 +1,54 @@
+#!/bin/sh
+# VidaaStream CGI: Resolve Twitch live HLS (.m3u8) master playlist for native TV playback
+
+CH=$(printf '%s' "$QUERY_STRING" | sed -n 's/.*channel=\([a-zA-Z0-9_]*\).*/\1/p' | tr 'A-Z' 'a-z')
+
+if [ -z "$CH" ]; then
+  printf "Status: 400 Bad Request\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\n\r\n"
+  printf '{"error":"missing_channel"}\n'
+  exit 0
+fi
+
+GQL_BODY='{"operationName":"PlaybackAccessToken_Template","query":"query PlaybackAccessToken_Template($login: String!, $isLive: Boolean!, $vodID: ID!, $isVod: Boolean!, $playerType: String!) { streamPlaybackAccessToken(channelName: $login, params: {platform: \"web\", playerBackend: \"mediaplayer\", playerType: $playerType}) @include(if: $isLive) { value signature } }","variables":{"isLive":true,"login":"'"$CH"'","isVod":false,"vodID":"","playerType":"site"}}'
+
+RESP=$(curl -sS --max-time 10 -X POST "https://gql.twitch.tv/gql" \
+  -H "Client-ID: kimne78kx3ncx6brgo4mv6wki5h1ko" \
+  -H "Content-Type: application/json" \
+  -d "$GQL_BODY" 2>/dev/null)
+
+if command -v jsonfilter >/dev/null 2>&1; then
+  TOKEN=$(printf '%s' "$RESP" | jsonfilter -e '@.data.streamPlaybackAccessToken.value' 2>/dev/null)
+  SIG=$(printf '%s' "$RESP" | jsonfilter -e '@.data.streamPlaybackAccessToken.signature' 2>/dev/null)
+else
+  TOKEN=$(printf '%s' "$RESP" | sed -n 's/.*"value":"\([^"]*\)".*/\1/p' | sed 's/\\"/"/g')
+  SIG=$(printf '%s' "$RESP" | sed -n 's/.*"signature":"\([^"]*\)".*/\1/p')
+fi
+
+if [ -z "$TOKEN" ] || [ -z "$SIG" ]; then
+  printf "Status: 502 Bad Gateway\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\n\r\n"
+  printf '{"error":"token_failed"}\n'
+  exit 0
+fi
+
+# Fetch master playlist from Twitch Usher
+M3U8=$(curl -sS --max-time 10 -G "https://usher.ttvnw.net/api/channel/hls/${CH}.m3u8" \
+  --data-urlencode "allow_source=true" \
+  --data-urlencode "allow_audio_only=true" \
+  --data-urlencode "fast_bread=true" \
+  --data-urlencode "player_backend=mediaplayer" \
+  --data-urlencode "p=987654" \
+  --data-urlencode "sig=${SIG}" \
+  --data-urlencode "token=${TOKEN}" 2>/dev/null)
+
+case "$M3U8" in
+  "#EXTM3U"*)
+    printf "Content-Type: application/vnd.apple.mpegurl; charset=utf-8\r\n"
+    printf "Cache-Control: no-store\r\n"
+    printf "Access-Control-Allow-Origin: *\r\n\r\n"
+    printf '%s\n' "$M3U8"
+    ;;
+  *)
+    printf "Status: 404 Not Found\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\n\r\n"
+    printf '{"error":"offline_or_unavailable"}\n'
+    ;;
+esac

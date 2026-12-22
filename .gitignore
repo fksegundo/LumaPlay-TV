@@ -1,0 +1,6 @@
+.dev-xtream-config.json
+.dev-xtream-state.json
+__pycache__/
+*.pyc
+*.tar.gz
+.DS_Store

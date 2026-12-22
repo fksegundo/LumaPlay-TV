@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VidaaStream — Configuração da Conta</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --card: #141923;
+      --border: #252e3f;
+      --text: #eef2f7;
+      --muted: #93a1b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 480px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .logo {
+      width: 46px;
+      height: 46px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #3b82f6, #06b6d4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 18px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    h1 { font-size: 20px; font-weight: 700; }
+    .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+    .field { margin-bottom: 16px; }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    input[type="text"], input[type="url"], input[type="password"] {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0d1118;
+      color: var(--text);
+      font-size: 15px;
+      outline: none;
+    }
+    input:focus { border-color: var(--accent); }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 18px 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .checkbox-row input { width: 18px; height: 18px; accent-color: var(--accent); }
+    .actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 20px;
+    }
+    button {
+      flex: 1;
+      padding: 12px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #1c2433;
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.primary:hover { background: var(--accent-hover); }
+    button:disabled { opacity: 0.55; cursor: wait; }
+    .status {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      line-height: 1.45;
+      display: none;
+    }
+    .status.ok { display: block; background: rgba(34,197,94,0.12); border: 1px solid rgba(34,197,94,0.4); color: #86efac; }
+    .status.err { display: block; background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.4); color: #fca5a5; }
+    .status.info { display: block; background: rgba(59,130,246,0.12); border: 1px solid rgba(59,130,246,0.4); color: #93c5fd; }
+    .footer-note {
+      margin-top: 20px;
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+    }
+    .footer-note a { color: #60a5fa; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="header">
+      <div class="logo">VS</div>
+      <div>
+        <h1>VidaaStream — Configuração</h1>
+        <div class="sub">Configure sua conta Xtream Codes pelo celular ou PC</div>
+      </div>
+    </div>
+
+    <form id="setup-form">
+      <div class="field">
+        <label for="server">URL do Servidor Xtream Codes</label>
+        <input id="server" type="url" placeholder="http://servidor.exemplo.com:8080" required>
+      </div>
+      <div class="field">
+        <label for="username">Usuário</label>
+        <input id="username" type="text" placeholder="seu_usuario" autocomplete="off" required>
+      </div>
+      <div class="field">
+        <label for="password">Senha</label>
+        <input id="password" type="password" placeholder="sua_senha" autocomplete="off" required>
+      </div>
+      <label class="checkbox-row">
+        <input id="useProxy" type="checkbox" checked>
+        <span>Usar proxy CORS do OpenWrt para catálogo/EPG (recomendado)</span>
+      </label>
+
+      <div class="actions">
+        <button type="button" id="btn-test">Testar Conexão</button>
+        <button type="submit" id="btn-save" class="primary">Salvar para a TV</button>
+      </div>
+    </form>
+
+    <div id="status" class="status"></div>
+
+    <hr style="border:0;border-top:1px solid var(--border);margin:24px 0;">
+
+    <h2 style="font-size:17px;margin-bottom:6px;">Live Streaming (Twitch &amp; Kick)</h2>
+    <p class="sub" style="margin-bottom:14px;">Adicione seus streamers favoritos para aparecerem na TV</p>
+    <div style="display:flex;gap:8px;margin-bottom:12px;">
+      <select id="st-platform" style="padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#0d1118;color:var(--text);font-size:14px;">
+        <option value="twitch">Twitch</option>
+        <option value="kick">Kick</option>
+      </select>
+      <input id="st-channel" type="text" placeholder="canal (ex: gaules)" style="flex:1;">
+      <button type="button" id="st-add" class="primary" style="flex:0 0 auto;padding:10px 16px;">+ Add</button>
+    </div>
+    <div id="st-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+
+    <div class="footer-note">
+      Após salvar, abra o <strong>VidaaStream</strong> na TV Hisense (ou <a href="./">abra o app aqui</a>).
+    </div>
+  </div>
+
+  <script src="js/setup.js?v=4"></script>
+</body>
+</html>
