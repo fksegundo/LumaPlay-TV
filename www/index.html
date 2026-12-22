@@ -5,15 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="referrer" content="no-referrer">
   <title>LumaPlay</title>
-  <link rel="icon" type="image/svg+xml" href="icon.svg">
-  <link rel="stylesheet" href="css/tv.css?v=12">
+  <link rel="icon" type="image/svg+xml" href="icon.svg?v=13">
+  <link rel="stylesheet" href="css/tv.css?v=13">
 </head>
 <body>
   <!-- Profile Selector Screen (First Screen on Boot) -->
   <div id="profile-screen" class="profile-screen">
     <div class="profile-brand">
-      <div class="brand-logo">LP</div>
-      <div class="brand-name">LumaPlay</div>
+      <svg class="brand-svg" viewBox="0 0 256 256" aria-hidden="true">
+        <defs>
+          <linearGradient id="lpArc1" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#6366f1"/><stop offset="52%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#22d3ee"/>
+          </linearGradient>
+        </defs>
+        <rect width="256" height="256" rx="62" fill="#0f172a"/>
+        <path d="M 128 46 A 82 82 0 1 1 56 168" fill="none" stroke="url(#lpArc1)" stroke-width="20" stroke-linecap="round"/>
+        <circle cx="64" cy="96" r="11" fill="#22d3ee"/>
+        <path d="M 104 88 L 174 128 L 104 168 Z" fill="#ffffff" stroke="#ffffff" stroke-width="10" stroke-linejoin="round"/>
+      </svg>
+      <div class="brand-name">LUMA<span class="brand-play">PLAY</span></div>
     </div>
     <div id="profile-screen-body" class="profile-screen-body">
       <div class="loading-screen">
@@ -28,8 +38,18 @@
     <header id="topbar" class="topbar" aria-label="Navegação Principal">
       <div class="topbar-left">
         <div class="brand-inline">
-          <div class="brand-logo">LP</div>
-          <div class="brand-name">LumaPlay</div>
+          <svg class="brand-svg" viewBox="0 0 256 256" aria-hidden="true">
+            <defs>
+              <linearGradient id="lpArc2" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#6366f1"/><stop offset="52%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#22d3ee"/>
+              </linearGradient>
+            </defs>
+            <rect width="256" height="256" rx="62" fill="#0f172a"/>
+            <path d="M 128 46 A 82 82 0 1 1 56 168" fill="none" stroke="url(#lpArc2)" stroke-width="20" stroke-linecap="round"/>
+            <circle cx="64" cy="96" r="11" fill="#22d3ee"/>
+            <path d="M 104 88 L 174 128 L 104 168 Z" fill="#ffffff" stroke="#ffffff" stroke-width="10" stroke-linejoin="round"/>
+          </svg>
+          <div class="brand-name">LUMA<span class="brand-play">PLAY</span></div>
         </div>
         <nav class="context-tabs" aria-label="Contextos">
           <button class="tab-item focusable" data-nav="ondemand" data-zone="topbar">On Demand</button>
@@ -184,12 +204,12 @@
   <!-- Toast notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script src="js/kids.js?v=12"></script>
-  <script src="js/storage.js?v=12"></script>
-  <script src="js/xtream.js?v=12"></script>
-  <script src="js/skip.js?v=12"></script>
-  <script src="js/remote.js?v=12"></script>
-  <script src="js/player.js?v=12"></script>
-  <script src="js/app.js?v=12"></script>
+  <script src="js/kids.js?v=13"></script>
+  <script src="js/storage.js?v=13"></script>
+  <script src="js/xtream.js?v=13"></script>
+  <script src="js/skip.js?v=13"></script>
+  <script src="js/remote.js?v=13"></script>
+  <script src="js/player.js?v=13"></script>
+  <script src="js/app.js?v=13"></script>
 </body>
 </html>

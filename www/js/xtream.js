@@ -2,6 +2,7 @@
   'use strict';
 
   var config = null;
+  var inflight = {};
   var cache = {
     liveCats: null,
     liveStreams: null,
@@ -10,6 +11,20 @@
     seriesCats: null,
     seriesList: null
   };
+
+  function cachedFetch(key, fetcher) {
+    if (cache[key]) return Promise.resolve(cache[key]);
+    if (inflight[key]) return inflight[key];
+    inflight[key] = fetcher().then(function (d) {
+      cache[key] = Array.isArray(d) ? d : [];
+      delete inflight[key];
+      return cache[key];
+    }).catch(function (err) {
+      delete inflight[key];
+      throw err;
+    });
+    return inflight[key];
+  }
 
   function normalizeServer(url) {
     if (!url) return '';
@@ -79,6 +94,7 @@
     },
 
     clearCache: function () {
+      inflight = {};
       cache.liveCats = null;
       cache.liveStreams = null;
       cache.vodCats = null;
@@ -121,18 +137,14 @@
     },
 
     getLiveCategories: function () {
-      if (cache.liveCats) return Promise.resolve(cache.liveCats);
-      return fetchJson(buildApiUrl({ action: 'get_live_categories' })).then(function (d) {
-        cache.liveCats = Array.isArray(d) ? d : [];
-        return cache.liveCats;
+      return cachedFetch('liveCats', function () {
+        return fetchJson(buildApiUrl({ action: 'get_live_categories' }));
       });
     },
 
     getLiveStreams: function () {
-      if (cache.liveStreams) return Promise.resolve(cache.liveStreams);
-      return fetchJson(buildApiUrl({ action: 'get_live_streams' })).then(function (d) {
-        cache.liveStreams = Array.isArray(d) ? d : [];
-        return cache.liveStreams;
+      return cachedFetch('liveStreams', function () {
+        return fetchJson(buildApiUrl({ action: 'get_live_streams' }));
       });
     },
 
@@ -159,18 +171,14 @@
     },
 
     getVodCategories: function () {
-      if (cache.vodCats) return Promise.resolve(cache.vodCats);
-      return fetchJson(buildApiUrl({ action: 'get_vod_categories' })).then(function (d) {
-        cache.vodCats = Array.isArray(d) ? d : [];
-        return cache.vodCats;
+      return cachedFetch('vodCats', function () {
+        return fetchJson(buildApiUrl({ action: 'get_vod_categories' }));
       });
     },
 
     getVodStreams: function () {
-      if (cache.vodStreams) return Promise.resolve(cache.vodStreams);
-      return fetchJson(buildApiUrl({ action: 'get_vod_streams' })).then(function (d) {
-        cache.vodStreams = Array.isArray(d) ? d : [];
-        return cache.vodStreams;
+      return cachedFetch('vodStreams', function () {
+        return fetchJson(buildApiUrl({ action: 'get_vod_streams' }));
       });
     },
 
@@ -179,18 +187,14 @@
     },
 
     getSeriesCategories: function () {
-      if (cache.seriesCats) return Promise.resolve(cache.seriesCats);
-      return fetchJson(buildApiUrl({ action: 'get_series_categories' })).then(function (d) {
-        cache.seriesCats = Array.isArray(d) ? d : [];
-        return cache.seriesCats;
+      return cachedFetch('seriesCats', function () {
+        return fetchJson(buildApiUrl({ action: 'get_series_categories' }));
       });
     },
 
     getSeriesList: function () {
-      if (cache.seriesList) return Promise.resolve(cache.seriesList);
-      return fetchJson(buildApiUrl({ action: 'get_series' })).then(function (d) {
-        cache.seriesList = Array.isArray(d) ? d : [];
-        return cache.seriesList;
+      return cachedFetch('seriesList', function () {
+        return fetchJson(buildApiUrl({ action: 'get_series' }));
       });
     },
 

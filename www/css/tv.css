@@ -229,23 +229,23 @@ html, body {
   margin-right: 14px;
 }
 
-.brand-logo {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #6366f1, #38bdf8, #22d3ee);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 800;
-  font-size: 15px;
-  color: #fff;
+.brand-svg {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  flex-shrink: 0;
+  box-shadow: 0 4px 16px rgba(56, 189, 248, 0.28);
 }
 
 .brand-name {
-  font-weight: 800;
-  font-size: 20px;
-  letter-spacing: 0.2px;
+  font-weight: 900;
+  font-size: 21px;
+  letter-spacing: 1.4px;
+  color: #f8fafc;
+}
+
+.brand-play {
+  color: #38bdf8;
 }
 
 .context-tabs {
