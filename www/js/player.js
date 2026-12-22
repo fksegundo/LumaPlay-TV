@@ -530,9 +530,16 @@
     var video = $('video-el');
     var badge = $('osd-res-badge');
     if (!video || !badge) return;
+    var w = video.videoWidth || 0;
     var h = video.videoHeight || 0;
-    if (!h) { badge.classList.add('hidden'); return; }
-    badge.textContent = h >= 2000 ? '4K UHD' : (h >= 1000 ? '1080p FHD' : (h >= 700 ? '720p HD' : (h + 'p')));
+    if (!w && !h) { badge.classList.add('hidden'); return; }
+    var label;
+    if (w >= 3200 || h >= 2000) label = '4K UHD';
+    else if (w >= 2400 || h >= 1400) label = '1440p QHD';
+    else if (w >= 1700 || h >= 1000) label = '1080p FHD';
+    else if (w >= 1100 || h >= 700) label = '720p HD';
+    else label = (h || w) + 'p';
+    badge.textContent = label;
     badge.classList.remove('hidden');
   }
 
