@@ -130,66 +130,117 @@
     });
   }
 
-  function fetchTmdbSeason(seriesName, season, tmdbKey) {
+  function fetchTmdbSeason(seriesName, season, tmdbKey, absStart, absEnd) {
     if (!tmdbKey) return Promise.resolve(null);
     var clean = cleanTitle(seriesName);
     var key = clean.toLowerCase();
+    var encKey = encodeURIComponent(tmdbKey);
     var pShow = tmdbIdCache[key]
       ? Promise.resolve(tmdbIdCache[key])
       : fetchJsonTimeout(
-          'https://api.themoviedb.org/3/search/tv?api_key=' + encodeURIComponent(tmdbKey) +
+          'https://api.themoviedb.org/3/search/tv?api_key=' + encKey +
           '&language=pt-BR&query=' + encodeURIComponent(clean),
           6000,
           true
         ).then(function (d) {
           var first = d && Array.isArray(d.results) && d.results[0];
           if (!first || !first.id) return null;
-          var info = { id: first.id, overview: first.overview || '', rating: first.vote_average ? Number(first.vote_average).toFixed(1) : '' };
-          tmdbIdCache[key] = info;
-          return info;
+          return fetchJsonTimeout(
+            'https://api.themoviedb.org/3/tv/' + first.id + '?api_key=' + encKey + '&language=pt-BR',
+            6000,
+            true
+          ).then(function (det) {
+            var obj = det || first;
+            var counts = [];
+            if (obj && Array.isArray(obj.seasons)) {
+              obj.seasons.forEach(function (s) {
+                if (s && s.season_number > 0 && s.episode_count > 0) {
+                  counts.push({ num: s.season_number, count: s.episode_count });
+                }
+              });
+              counts.sort(function (a, b) { return a.num - b.num; });
+            }
+            var info = {
+              id: first.id,
+              overview: obj.overview || first.overview || '',
+              rating: obj.vote_average ? Number(obj.vote_average).toFixed(1) : '',
+              counts: counts
+            };
+            tmdbIdCache[key] = info;
+            return info;
+          });
         });
 
     return pShow.then(function (show) {
       if (!show) return null;
-      return fetchJsonTimeout(
-        'https://api.themoviedb.org/3/tv/' + show.id + '/season/' + encodeURIComponent(season) +
-        '?api_key=' + encodeURIComponent(tmdbKey) + '&language=pt-BR',
-        6000,
-        true
-      ).then(function (sd) {
-        var eps = {};
-        if (sd && Array.isArray(sd.episodes)) {
-          sd.episodes.forEach(function (e) {
-            if (!e || !e.episode_number) return;
-            eps[String(e.episode_number)] = {
-              title: e.name || '',
-              plot: e.overview || '',
-              rating: e.vote_average && e.vote_average > 0 ? Number(e.vote_average).toFixed(1) : '',
-              ratingSource: 'TMDB'
-            };
-          });
+      var toFetch = {};
+      var reqNum = Number(season);
+      if (reqNum > 0) toFetch[reqNum] = true;
+      var offsets = {};
+      var running = 0;
+      (show.counts || []).forEach(function (c) {
+        offsets[c.num] = running;
+        var sStart = running + 1;
+        var sEnd = running + c.count;
+        if (absStart && absEnd && sStart <= absEnd && sEnd >= absStart) {
+          toFetch[c.num] = true;
         }
-        return { seriesPlot: show.overview, seriesRating: show.rating, episodes: eps };
+        running += c.count;
+      });
+      var seasonNums = Object.keys(toFetch).map(Number).slice(0, 5);
+      return Promise.all(seasonNums.map(function (sn) {
+        return fetchJsonTimeout(
+          'https://api.themoviedb.org/3/tv/' + show.id + '/season/' + sn +
+          '?api_key=' + encKey + '&language=pt-BR',
+          6000,
+          true
+        ).then(function (sd) { return { sn: sn, sd: sd }; });
+      })).then(function (results) {
+        var eps = {};
+        var byAbs = {};
+        results.forEach(function (r) {
+          var offset = offsets[r.sn] || 0;
+          if (r.sd && Array.isArray(r.sd.episodes)) {
+            r.sd.episodes.forEach(function (e, idx) {
+              if (!e) return;
+              var epNum = e.episode_number || (idx + 1);
+              var meta = {
+                title: e.name || '',
+                plot: e.overview || '',
+                rating: e.vote_average && e.vote_average > 0 ? Number(e.vote_average).toFixed(1) : '',
+                ratingSource: 'TMDB'
+              };
+              if (r.sn === reqNum) eps[String(epNum)] = meta;
+              byAbs[String(offset + idx + 1)] = meta;
+            });
+          }
+        });
+        return { seriesPlot: show.overview, seriesRating: show.rating, episodes: eps, episodesByAbs: byAbs };
       });
     });
   }
 
   function fetchTvMazeSeason(tvmazeId, season) {
-    if (!tvmazeId) return Promise.resolve({});
+    if (!tvmazeId) return Promise.resolve({ episodes: {}, episodesByAbs: {} });
     return fetchJsonTimeout('https://api.tvmaze.com/shows/' + tvmazeId + '/episodes', 6000, true)
       .then(function (arr) {
         var eps = {};
-        if (!Array.isArray(arr)) return eps;
+        var byAbs = {};
+        var absCounter = 0;
+        if (!Array.isArray(arr)) return { episodes: eps, episodesByAbs: byAbs };
         arr.forEach(function (e) {
-          if (!e || String(e.season) !== String(season) || !e.number) return;
-          eps[String(e.number)] = {
+          if (!e || !e.number) return;
+          absCounter++;
+          var meta = {
             title: e.name || '',
             plot: stripHtml(e.summary),
             rating: (e.rating && e.rating.average) ? String(e.rating.average) : '',
             ratingSource: 'TVMaze'
           };
+          byAbs[String(absCounter)] = meta;
+          if (String(e.season) === String(season)) eps[String(e.number)] = meta;
         });
-        return eps;
+        return { episodes: eps, episodesByAbs: byAbs };
       });
   }
 
@@ -244,23 +295,23 @@
       });
     },
 
-    getSeriesSeasonMetadata: function (seriesName, season, existingImdb) {
+    getSeriesSeasonMetadata: function (seriesName, season, existingImdb, absStart, absEnd) {
       var cfg = global.VSXtream && global.VSXtream.getConfig ? global.VSXtream.getConfig() : null;
       var tmdbKey = (cfg && cfg.tmdbApiKey) ? String(cfg.tmdbApiKey).trim() : '';
       var omdbKey = (cfg && cfg.omdbApiKey) ? String(cfg.omdbApiKey).trim() : '';
-      var cacheKey = cleanTitle(seriesName).toLowerCase() + '|s' + season + '|' + (tmdbKey ? 't' : '') + (omdbKey ? 'o' : '');
+      var cacheKey = cleanTitle(seriesName).toLowerCase() + '|s' + season + '|r' + (absStart || 0) + '-' + (absEnd || 0) + '|' + (tmdbKey ? 't' : '') + (omdbKey ? 'o' : '');
       if (metaCache[cacheKey]) return Promise.resolve(metaCache[cacheKey]);
 
       return resolveExternalIds(seriesName, existingImdb).then(function (ids) {
         var pPrimary = tmdbKey
-          ? fetchTmdbSeason(seriesName, season, tmdbKey)
-          : fetchTvMazeSeason(ids.tvmazeId, season).then(function (eps) {
-              return { seriesPlot: ids.tvmazePlot, seriesRating: ids.tvmazeRating, episodes: eps };
+          ? fetchTmdbSeason(seriesName, season, tmdbKey, absStart, absEnd)
+          : fetchTvMazeSeason(ids.tvmazeId, season).then(function (tv) {
+              return { seriesPlot: ids.tvmazePlot, seriesRating: ids.tvmazeRating, episodes: tv.episodes, episodesByAbs: tv.episodesByAbs };
             });
         var pOmdb = fetchOmdbSeason(ids.imdbId, season, omdbKey);
 
         return Promise.all([pPrimary, pOmdb]).then(function (res) {
-          var primary = res[0] || { seriesPlot: ids.tvmazePlot, seriesRating: ids.tvmazeRating, episodes: {} };
+          var primary = res[0] || { seriesPlot: ids.tvmazePlot, seriesRating: ids.tvmazeRating, episodes: {}, episodesByAbs: {} };
           var omdb = res[1] || {};
           var mergedEps = Object.assign({}, primary.episodes || {});
 
@@ -276,7 +327,8 @@
             imdbId: ids.imdbId || '',
             seriesPlot: primary.seriesPlot || ids.tvmazePlot || '',
             seriesRating: primary.seriesRating || ids.tvmazeRating || '',
-            episodes: mergedEps
+            episodes: mergedEps,
+            episodesByAbs: primary.episodesByAbs || {}
           };
           metaCache[cacheKey] = out;
           return out;

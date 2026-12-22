@@ -1049,7 +1049,7 @@
         }
       }
       var plot = (ep.info && ep.info.plot) ? '<div class="ep-plot">' + esc(ep.info.plot) + '</div>' : '';
-      html += '<button class="episode-row focusable' + (isCurrent ? ' current-ep' : '') + '" data-ep-idx="' + idx + '" data-ep-num="' + esc(ep.episode_num) + '">' +
+      html += '<button class="episode-row focusable' + (isCurrent ? ' current-ep' : '') + '" data-ep-idx="' + idx + '" data-ep-num="' + esc(ep.episode_num) + '" data-abs-num="' + esc(ep.abs_num) + '">' +
         '<div class="ep-num-wrap"><div class="ep-num">T' + esc(ctx.season) + 'E' + esc(ep.episode_num) + '</div>' +
         '<div class="ep-abs">Ep. #' + esc(ep.abs_num) + '</div></div>' +
         '<div class="ep-info"><div class="ep-title-row"><span class="ep-title">' + esc(ep.title) + '</span><span class="ep-rating hidden"></span></div>' +
@@ -1089,7 +1089,14 @@
     if (global.VSSkip && global.VSSkip.getSeriesSeasonMetadata) {
       var reqSeriesId = series.series_id;
       var reqSeason = String(ctx.season);
-      global.VSSkip.getSeriesSeasonMetadata(series.name, reqSeason, info.imdb_id || '').then(function (meta) {
+      var absNums = [];
+      seasonEps.forEach(function (rawEp, idx) {
+        var eObj = (flat.byId && flat.byId[String(rawEp.id)]) || { abs_num: idx + 1 };
+        if (eObj.abs_num) absNums.push(Number(eObj.abs_num));
+      });
+      var absStart = absNums.length ? Math.min.apply(null, absNums) : 1;
+      var absEnd = absNums.length ? Math.max.apply(null, absNums) : seasonEps.length;
+      global.VSSkip.getSeriesSeasonMetadata(series.name, reqSeason, info.imdb_id || '', absStart, absEnd).then(function (meta) {
         if (!meta || !state.detailStack || state.detailStack.type !== 'series' ||
             String(state.detailStack.item.series_id) !== String(reqSeriesId) ||
             String(state.detailStack.season) !== reqSeason) return;
@@ -1102,11 +1109,13 @@
           plotEl.textContent = meta.seriesPlot;
         }
         var epMap = meta.episodes || {};
+        var absMap = meta.episodesByAbs || {};
         var rows = $('episode-list') ? $('episode-list').querySelectorAll('[data-ep-num]') : [];
         for (var r = 0; r < rows.length; r++) {
           var row = rows[r];
           var num = row.getAttribute('data-ep-num');
-          var em = epMap[num];
+          var absN = row.getAttribute('data-abs-num');
+          var em = absMap[absN] || epMap[num];
           if (!em) continue;
           var titleEl = row.querySelector('.ep-title');
           if (titleEl && em.title) {
