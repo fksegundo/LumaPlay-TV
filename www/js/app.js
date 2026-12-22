@@ -754,7 +754,7 @@
         slice.forEach(function (ch, idx) {
           var isFav = Storage.isFavChannel(ch.stream_id);
           chHtml += '<button class="channel-row focusable" data-ch-idx="' + idx + '">' +
-            (ch.stream_icon ? '<img class="channel-logo" src="' + esc(ch.stream_icon) + '" loading="lazy" alt="">' : '<div class="channel-logo" style="display:flex;align-items:center;justify-content:center;">TV</div>') +
+            (ch.stream_icon ? '<img class="channel-logo" src="' + esc(ch.stream_icon) + '" referrerpolicy="no-referrer" loading="lazy" alt="" onerror="this.style.display=\'none\'">' : '<div class="channel-logo" style="display:flex;align-items:center;justify-content:center;">TV</div>') +
             '<div class="channel-row-info"><div class="channel-row-name">' + esc(ch.name) + '</div>' +
             '<div class="channel-row-num">#' + (idx + 1) + '</div></div>' +
             (isFav ? '<span class="channel-star">&#9733;</span>' : '') +
@@ -801,7 +801,7 @@
     var isFav = Storage.isFavChannel(ch.stream_id);
     panel.innerHTML =
       '<div class="epg-header">' +
-        (ch.stream_icon ? '<img class="epg-logo" src="' + esc(ch.stream_icon) + '" alt="">' : '') +
+        (ch.stream_icon ? '<img class="epg-logo" src="' + esc(ch.stream_icon) + '" referrerpolicy="no-referrer" alt="" onerror="this.style.display=\'none\'">' : '') +
         '<div class="epg-ch-name">' + esc(ch.name) + '</div>' +
       '</div>' +
       '<div class="epg-actions">' +
@@ -1282,7 +1282,7 @@
         html += '<section class="rail"><div class="rail-title">Canais (' + liveHits.length + ')</div><div class="rail-row">';
         liveHits.forEach(function (ch, idx) {
           html += '<button class="channel-tile focusable" data-sr="live" data-idx="' + idx + '">' +
-            (ch.stream_icon ? '<img src="' + esc(ch.stream_icon) + '" alt="">' : '<div style="height:60px;display:flex;align-items:center;">TV</div>') +
+            (ch.stream_icon ? '<img src="' + esc(ch.stream_icon) + '" referrerpolicy="no-referrer" alt="" onerror="this.style.display=\'none\'">' : '<div style="height:60px;display:flex;align-items:center;">TV</div>') +
             '<div class="tile-name">' + esc(ch.name) + '</div></button>';
         });
         html += '</div></section>';
