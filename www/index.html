@@ -5,50 +5,48 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>VidaaStream IPTV</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
-  <link rel="stylesheet" href="css/tv.css?v=6">
+  <link rel="stylesheet" href="css/tv.css?v=7">
 </head>
 <body>
-  <div id="app" class="app-shell">
-    <!-- Sidebar -->
-    <nav id="sidebar" class="sidebar" aria-label="Menu Principal">
-      <div class="brand">
-        <div class="brand-logo">VS</div>
-        <div class="brand-name">VidaaStream</div>
+  <!-- Profile Selector Screen (First Screen on Boot) -->
+  <div id="profile-screen" class="profile-screen">
+    <div class="profile-brand">
+      <div class="brand-logo">VS</div>
+      <div class="brand-name">VidaaStream</div>
+    </div>
+    <div id="profile-screen-body" class="profile-screen-body">
+      <div class="loading-screen">
+        <div class="spinner"></div>
+        <p>Carregando perfis...</p>
       </div>
-      <div class="nav-list">
-        <button class="nav-item focusable" data-nav="home" data-zone="sidebar">
-          <span class="nav-icon">&#8962;</span>
-          <span class="nav-label">Início</span>
-        </button>
-        <button class="nav-item focusable" data-nav="live" data-zone="sidebar">
-          <span class="nav-icon">&#9654;</span>
-          <span class="nav-label">TV ao Vivo</span>
-        </button>
-        <button class="nav-item focusable" data-nav="vod" data-zone="sidebar">
-          <span class="nav-icon">&#127916;</span>
-          <span class="nav-label">Filmes</span>
-        </button>
-        <button class="nav-item focusable" data-nav="series" data-zone="sidebar">
-          <span class="nav-icon">&#128250;</span>
-          <span class="nav-label">Séries</span>
-        </button>
-        <button class="nav-item focusable" data-nav="streaming" data-zone="sidebar">
-          <span class="nav-icon">&#127918;</span>
-          <span class="nav-label">Live Streaming</span>
-        </button>
-        <button class="nav-item focusable" data-nav="search" data-zone="sidebar">
-          <span class="nav-icon">&#128269;</span>
-          <span class="nav-label">Busca</span>
-        </button>
-        <button class="nav-item focusable" data-nav="settings" data-zone="sidebar">
-          <span class="nav-icon">&#9881;</span>
-          <span class="nav-label">Configurações</span>
-        </button>
+    </div>
+  </div>
+
+  <!-- Main App Shell (Top Bar + Content) -->
+  <div id="app" class="app-shell hidden">
+    <header id="topbar" class="topbar" aria-label="Navegação Principal">
+      <div class="topbar-left">
+        <div class="brand-inline">
+          <div class="brand-logo">VS</div>
+          <div class="brand-name">VidaaStream</div>
+        </div>
+        <nav class="context-tabs" aria-label="Contextos">
+          <button class="tab-item focusable" data-nav="ondemand" data-zone="topbar">On Demand</button>
+          <button class="tab-item focusable" data-nav="live" data-zone="topbar">TV ao Vivo</button>
+          <button class="tab-item focusable" data-nav="streaming" data-zone="topbar">Live Streaming</button>
+        </nav>
       </div>
-      <div class="sidebar-footer">
+
+      <div class="topbar-right">
+        <button class="icon-btn focusable" data-nav="search" data-zone="topbar" title="Busca" aria-label="Busca">&#128269;</button>
+        <button class="icon-btn focusable" data-nav="settings" data-zone="topbar" title="Configurações" aria-label="Configurações">&#9881;</button>
+        <button id="topbar-profile-btn" class="profile-pill focusable" data-zone="topbar" title="Trocar Perfil">
+          <span id="topbar-avatar" class="mini-avatar">F</span>
+          <span id="topbar-profile-name" class="profile-pill-name">Perfil</span>
+        </button>
         <div id="clock" class="clock">--:--</div>
       </div>
-    </nav>
+    </header>
 
     <!-- Main Content Area -->
     <main id="main" class="main-content">
@@ -112,10 +110,10 @@
       <div id="channel-drawer-list" class="track-drawer-list"></div>
     </div>
 
-    <!-- Track Selector Drawer (Audio / Subtitles) -->
+    <!-- Track & Options Drawer -->
     <div id="track-drawer" class="track-drawer hidden">
       <div class="track-drawer-header">
-        <h3 id="track-drawer-title">Faixas</h3>
+        <h3 id="track-drawer-title">Opções do Player</h3>
         <button id="track-drawer-close" class="btn focusable" data-zone="track-drawer">&#10005; Fechar</button>
       </div>
       <div id="track-drawer-list" class="track-drawer-list"></div>
@@ -164,8 +162,8 @@
         </div>
 
         <div class="osd-hints">
-          <span>&#9664; Mini-Lista (Ao Vivo) / -15s</span>
-          <span>&#9650;&#9660; Zapping (Ao Vivo)</span>
+          <span>&#9650; Barra de tempo (arrastar)</span>
+          <span>&#9664; Mini-Lista (Ao Vivo)</span>
           <span>OK Pausar / Menu</span>
           <span>VOLTAR Sair</span>
         </div>
@@ -176,12 +174,11 @@
   <!-- Toast notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <!-- Core Scripts (ES2018 compatible, no bundler required) -->
-  <script src="js/storage.js?v=6"></script>
-  <script src="js/xtream.js?v=6"></script>
-  <script src="js/skip.js?v=6"></script>
-  <script src="js/remote.js?v=6"></script>
-  <script src="js/player.js?v=6"></script>
-  <script src="js/app.js?v=6"></script>
+  <script src="js/storage.js?v=7"></script>
+  <script src="js/xtream.js?v=7"></script>
+  <script src="js/skip.js?v=7"></script>
+  <script src="js/remote.js?v=7"></script>
+  <script src="js/player.js?v=7"></script>
+  <script src="js/app.js?v=7"></script>
 </body>
 </html>

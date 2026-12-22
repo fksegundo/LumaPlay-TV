@@ -30,6 +30,8 @@
       if (skipBtn && !skipBtn.classList.contains('hidden')) return playerOverlay;
       return playerOverlay;
     }
+    var profScreen = document.getElementById('profile-screen');
+    if (profScreen && !profScreen.classList.contains('hidden')) return profScreen;
     return document.getElementById('app') || document.body;
   }
 

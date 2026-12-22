@@ -167,8 +167,13 @@
 
     <hr style="border:0;border-top:1px solid var(--border);margin:24px 0;">
 
-    <h2 style="font-size:17px;margin-bottom:6px;">Live Streaming (Twitch &amp; Kick)</h2>
-    <p class="sub" style="margin-bottom:14px;">Adicione seus streamers favoritos para aparecerem na TV</p>
+    <h2 style="font-size:17px;margin-bottom:6px;">Perfis &amp; Live Streaming (Twitch &amp; Kick)</h2>
+    <p class="sub" style="margin-bottom:12px;">Selecione o perfil (ou crie um novo) para gerenciar seus streamers</p>
+    <div style="display:flex;gap:8px;margin-bottom:12px;">
+      <select id="st-profile" style="flex:1;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#0d1118;color:var(--text);font-size:14px;"></select>
+      <input id="st-new-prof" type="text" placeholder="Novo perfil..." style="width:140px;padding:10px 12px;">
+      <button type="button" id="st-add-prof" style="flex:0 0 auto;padding:10px 14px;">+ Perfil</button>
+    </div>
     <div style="display:flex;gap:8px;margin-bottom:12px;">
       <select id="st-platform" style="padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#0d1118;color:var(--text);font-size:14px;">
         <option value="twitch">Twitch</option>
@@ -184,6 +189,6 @@
     </div>
   </div>
 
-  <script src="js/setup.js?v=4"></script>
+  <script src="js/setup.js?v=7"></script>
 </body>
 </html>

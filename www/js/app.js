@@ -7,7 +7,9 @@
   var Player = global.VSPlayer;
 
   var state = {
-    view: 'home',
+    view: 'ondemand',          // 'ondemand' | 'live' | 'streaming' | 'search' | 'settings'
+    onDemandTab: 'all',        // 'all' | 'vod' | 'series' | 'browse'
+    browseKind: 'vod',         // 'vod' | 'series'
     accountInfo: null,
     liveCatId: 'FAV',
     liveFiltered: [],
@@ -21,8 +23,9 @@
     seriesLimit: 60,
     seriesSort: 'default',
     seriesFilter: '',
-    detailStack: null, // { type: 'vod'|'series', item, seriesInfo, season }
-    searchQuery: ''
+    detailStack: null,
+    searchQuery: '',
+    profileManageMode: false
   };
 
   var toastTimer = null;
@@ -64,15 +67,26 @@
   }
 
   function getSetupUrl() {
-    var loc = global.location;
-    return loc.origin + '/setup.html';
+    return global.location.origin + '/setup.html';
   }
 
   function setActiveNav(nav) {
-    var items = document.querySelectorAll('.nav-item');
+    var items = document.querySelectorAll('[data-nav]');
     for (var i = 0; i < items.length; i++) {
       items[i].classList.toggle('active', items[i].getAttribute('data-nav') === nav);
     }
+  }
+
+  function updateTopbarProfile() {
+    var prof = Storage.getActiveProfile();
+    if (!prof) return;
+    var av = $('topbar-avatar');
+    var nm = $('topbar-profile-name');
+    if (av) {
+      av.textContent = (prof.name || 'P').charAt(0).toUpperCase();
+      av.style.background = prof.color || '#3b82f6';
+    }
+    if (nm) nm.textContent = prof.name;
   }
 
   function renderLoading(text) {
@@ -85,7 +99,7 @@
     $('view-container').innerHTML =
       '<div class="empty-state">' +
         '<h2>Nenhuma conta Xtream Codes configurada</h2>' +
-        '<p>Para não precisar digitar no controle remoto, abra o endereço abaixo no seu <strong>celular ou PC</strong> conectado na mesma Wi-Fi e salve os dados do seu servidor:</p>' +
+        '<p>Para não precisar digitar no controle remoto, abra o endereço abaixo no seu <strong>celular ou PC</strong> na mesma Wi-Fi e salve os dados do seu servidor:</p>' +
         '<div class="setup-url-box">' + esc(setupUrl) + '</div>' +
         '<div style="display:flex;gap:12px;margin-top:8px;">' +
           '<button id="btn-reload-cfg" class="btn btn-primary focusable">Já salvei — Recarregar</button>' +
@@ -96,129 +110,479 @@
   }
 
   // =========================================================================
-  // HOME VIEW (Continue Watching + Favorite Channels + Favorite VOD/Series)
+  // PROFILE SELECTOR SCREEN ("Quem está assistindo?")
   // =========================================================================
-  function renderHome() {
-    state.detailStack = null;
-    setActiveNav('home');
+  function showProfileScreen(forceCreateForm) {
+    $('app').classList.add('hidden');
+    $('profile-screen').classList.remove('hidden');
 
-    var cont = Storage.getContinueWatching();
-    var favCh = Storage.getFavChannels();
-    var favVod = Storage.getFavVods();
-    var favSer = Storage.getFavSeries();
+    var profiles = Storage.getProfiles();
+    var body = $('profile-screen-body');
 
-    var html = '<div class="page-header"><div><h1 class="page-title">Início</h1>' +
-      '<div class="page-sub">Acesso rápido aos seus canais favoritos e onde você parou</div></div></div>';
+    if (forceCreateForm || !profiles.length) {
+      var isFirst = !profiles.length;
+      var selectedColor = Storage.AVATAR_COLORS[profiles.length % Storage.AVATAR_COLORS.length];
 
-    // Rail 1: Continue Watching
-    if (cont.length) {
-      html += '<section class="rail"><div class="rail-title">&#9654; Continuar Assistindo</div><div class="rail-row">';
-      cont.forEach(function (item, idx) {
-        var pct = item.duration > 0 ? Math.min(100, Math.round((item.position / item.duration) * 100)) : 0;
-        var absTag = (item.type === 'series' && item.absNum) ? (' • Ep. #' + item.absNum) : '';
-        var badge = item.type === 'series'
-          ? ('T' + item.season + 'E' + item.episodeNum + absTag + (item.completed ? ' • Concluído' : ''))
-          : 'FILME';
-        var sub = item.type === 'series'
-          ? (item.completed ? 'Abrir para próximo episódio' : (formatRemaining(item.position, item.duration) || item.episodeTitle))
-          : formatRemaining(item.position, item.duration);
+      var swatches = Storage.AVATAR_COLORS.map(function (c) {
+        return '<button type="button" class="color-swatch focusable' + (c === selectedColor ? ' selected' : '') + '" data-color="' + c + '" style="background:' + c + ';"></button>';
+      }).join('');
 
-        html += '<button class="poster-card wide focusable" data-action="continue" data-idx="' + idx + '">' +
-          '<div class="poster-thumb">' +
-            (item.poster ? '<img src="' + esc(item.poster) + '" loading="lazy" alt="">' : '<div class="poster-fallback">&#9654;</div>') +
-            '<span class="poster-badge">' + esc(badge) + '</span>' +
-            '<div class="poster-progress-bar"><div class="poster-progress-fill" style="width:' + pct + '%"></div></div>' +
+      body.innerHTML =
+        '<h1 class="profile-heading">' + (isFirst ? 'Crie seu primeiro perfil' : 'Novo Perfil') + '</h1>' +
+        '<p class="profile-sub">' + (isFirst
+          ? 'Cada perfil guarda seus próprios favoritos, Continuar Assistindo e canais de Live Streaming.'
+          : 'Escolha um nome e uma cor para o avatar do novo perfil.') + '</p>' +
+        '<div class="profile-form-box">' +
+          '<label style="font-size:15px;font-weight:700;color:var(--muted);">Nome do Perfil</label>' +
+          '<input id="new-profile-name" class="search-input focusable" type="text" placeholder="Ex: Filons, Maria, Sala..." maxlength="24">' +
+          '<label style="font-size:15px;font-weight:700;color:var(--muted);">Cor do Avatar</label>' +
+          '<div class="color-swatches" id="color-swatches">' + swatches + '</div>' +
+          '<div style="display:flex;gap:12px;margin-top:8px;">' +
+            '<button id="btn-save-profile" class="btn btn-primary focusable" style="flex:1;">Criar e Entrar</button>' +
+            (!isFirst ? '<button id="btn-cancel-profile" class="btn focusable">Cancelar</button>' : '') +
           '</div>' +
-          '<div class="poster-info"><div class="poster-title">' + esc(item.name) + '</div>' +
-          '<div class="poster-sub">' + esc(sub) + '</div></div></button>';
-      });
-      html += '</div></section>';
+        '</div>';
+
+      var swBtns = $('color-swatches').querySelectorAll('[data-color]');
+      for (var i = 0; i < swBtns.length; i++) {
+        swBtns[i].onclick = function () {
+          selectedColor = this.getAttribute('data-color');
+          for (var k = 0; k < swBtns.length; k++) swBtns[k].classList.remove('selected');
+          this.classList.add('selected');
+        };
+      }
+
+      function doCreate() {
+        var name = ($('new-profile-name').value || '').trim();
+        if (!name) {
+          showToast('Digite um nome para o perfil.');
+          Remote.focus($('new-profile-name'));
+          return;
+        }
+        var created = Storage.createProfile(name, selectedColor);
+        if (created) enterProfile(created.id);
+      }
+
+      $('btn-save-profile').onclick = doCreate;
+      $('new-profile-name').onkeydown = function (e) { if (e.key === 'Enter') doCreate(); };
+      if ($('btn-cancel-profile')) {
+        $('btn-cancel-profile').onclick = function () { showProfileScreen(false); };
+      }
+      Remote.focus($('new-profile-name'));
+      return;
     }
 
-    // Rail 2: Favorite Channels
-    html += '<section class="rail"><div class="rail-title">&#9733; Canais Favoritos (' + favCh.length + ')</div>';
-    if (favCh.length) {
-      html += '<div class="rail-row">';
-      favCh.forEach(function (ch, idx) {
-        html += '<button class="channel-tile focusable" data-action="play-fav-ch" data-idx="' + idx + '">' +
-          (ch.stream_icon ? '<img src="' + esc(ch.stream_icon) + '" loading="lazy" alt="">' : '<div style="height:60px;display:flex;align-items:center;font-size:28px;">&#128250;</div>') +
-          '<div class="tile-name">' + esc(ch.name) + '</div></button>';
-      });
-      html += '</div>';
-    } else {
-      html += '<p style="color:var(--muted);font-size:16px;">Nenhum canal favorito ainda. Vá em <strong>TV ao Vivo</strong> e marque seus canais com &#9733;.</p>';
-    }
-    html += '</section>';
+    var cardsHtml = profiles.map(function (p) {
+      var initial = (p.name || 'P').charAt(0).toUpperCase();
+      return '<button class="profile-card focusable" data-pick-profile="' + esc(p.id) + '">' +
+        '<div class="profile-avatar" style="background:' + esc(p.color || '#3b82f6') + ';">' + esc(initial) + '</div>' +
+        '<div class="profile-card-name">' + esc(p.name) + '</div>' +
+        (state.profileManageMode ? '<span style="font-size:13px;color:#fca5a5;font-weight:700;">&#10005; Remover</span>' : '') +
+      '</button>';
+    }).join('');
 
-    // Rail 3: Favorite Movies & Series
-    if (favVod.length || favSer.length) {
-      html += '<section class="rail"><div class="rail-title">&#9733; Filmes e Séries Favoritos</div><div class="rail-row">';
-      favSer.forEach(function (s, idx) {
-        html += '<button class="poster-card focusable" data-action="open-fav-series" data-idx="' + idx + '">' +
-          '<div class="poster-thumb">' +
-            (s.cover ? '<img src="' + esc(s.cover) + '" loading="lazy" alt="">' : '<div class="poster-fallback">S</div>') +
-            '<span class="poster-badge">SÉRIE</span>' +
-          '</div>' +
-          '<div class="poster-info"><div class="poster-title">' + esc(s.name) + '</div></div></button>';
-      });
-      favVod.forEach(function (v, idx) {
-        html += '<button class="poster-card focusable" data-action="open-fav-vod" data-idx="' + idx + '">' +
-          '<div class="poster-thumb">' +
-            (v.stream_icon ? '<img src="' + esc(v.stream_icon) + '" loading="lazy" alt="">' : '<div class="poster-fallback">F</div>') +
-            '<span class="poster-badge">FILME</span>' +
-          '</div>' +
-          '<div class="poster-info"><div class="poster-title">' + esc(v.name) + '</div></div></button>';
-      });
-      html += '</div></section>';
-    }
+    cardsHtml += '<button id="btn-add-profile" class="profile-card focusable">' +
+      '<div class="profile-avatar add-avatar">+</div>' +
+      '<div class="profile-card-name" style="color:var(--muted);">Novo Perfil</div>' +
+    '</button>';
 
-    if (!cont.length && !favCh.length && !favVod.length && !favSer.length) {
-      html += '<div class="empty-state" style="min-height:220px;">' +
-        '<h2>Tudo pronto!</h2>' +
-        '<p>Use o menu à esquerda para abrir <strong>TV ao Vivo</strong>, <strong>Filmes</strong> ou <strong>Séries</strong>. Seus canais favoritos e episódios em andamento aparecerão aqui.</p>' +
+    body.innerHTML =
+      '<h1 class="profile-heading">' + (state.profileManageMode ? 'Remover qual perfil?' : 'Quem está assistindo?') + '</h1>' +
+      '<div class="profile-grid">' + cardsHtml + '</div>' +
+      '<div style="display:flex;gap:12px;">' +
+        '<button id="btn-manage-profiles" class="btn focusable">' + (state.profileManageMode ? 'Concluir' : 'Gerenciar Perfis') + '</button>' +
       '</div>';
-    }
 
-    $('view-container').innerHTML = html;
-
-    // Bind clicks
-    var btns = $('view-container').querySelectorAll('[data-action]');
-    for (var i = 0; i < btns.length; i++) {
-      btns[i].onclick = function () {
-        var act = this.getAttribute('data-action');
-        var idx = Number(this.getAttribute('data-idx'));
-        if (act === 'continue') {
-          var entry = cont[idx];
-          if (!entry) return;
-          if (entry.type === 'vod') {
-            playVod({
-              stream_id: entry.id,
-              name: entry.name,
-              stream_icon: entry.poster,
-              container_extension: entry.ext
-            }, entry.position);
-          } else {
-            openSeriesDetail({ series_id: entry.id, name: entry.name, cover: entry.poster }, true);
-          }
-        } else if (act === 'play-fav-ch') {
-          state.liveFiltered = favCh;
-          state.liveSelectedIdx = idx;
-          playLiveChannel(favCh[idx]);
-        } else if (act === 'open-fav-series') {
-          openSeriesDetail(favSer[idx], false);
-        } else if (act === 'open-fav-vod') {
-          openVodDetail(favVod[idx]);
+    var pickBtns = body.querySelectorAll('[data-pick-profile]');
+    for (var j = 0; j < pickBtns.length; j++) {
+      pickBtns[j].onclick = function () {
+        var pid = this.getAttribute('data-pick-profile');
+        if (state.profileManageMode) {
+          Storage.deleteProfile(pid);
+          showToast('Perfil removido.');
+          state.profileManageMode = false;
+          showProfileScreen(false);
+        } else {
+          enterProfile(pid);
         }
       };
     }
 
-    if (!Remote.focusFirst('.focusable', $('view-container'))) {
-      Remote.focusFirst('[data-nav="home"]');
-    }
+    $('btn-add-profile').onclick = function () {
+      state.profileManageMode = false;
+      showProfileScreen(true);
+    };
+    $('btn-manage-profiles').onclick = function () {
+      state.profileManageMode = !state.profileManageMode;
+      showProfileScreen(false);
+    };
+
+    Remote.focusFirst('.profile-card', body);
+  }
+
+  function enterProfile(profileId) {
+    var prof = Storage.setActiveProfile(profileId);
+    if (!prof) { showProfileScreen(false); return; }
+    state.profileManageMode = false;
+    updateTopbarProfile();
+    $('profile-screen').classList.add('hidden');
+    $('app').classList.remove('hidden');
+    navigateTo('ondemand');
   }
 
   // =========================================================================
-  // LIVE TV VIEW (Categories + ★ Favoritos + Channels + EPG)
+  // ON DEMAND CONTEXT (Netflix-like Rails, No Hero Banner)
+  // =========================================================================
+  function renderOnDemandPills() {
+    var tabs = [
+      { id: 'all', label: 'Tudo' },
+      { id: 'vod', label: 'Filmes' },
+      { id: 'series', label: 'Séries' },
+      { id: 'browse', label: 'Explorar Categorias' }
+    ];
+    return '<div class="subfilter-row">' +
+      tabs.map(function (t) {
+        return '<button class="pill-btn focusable' + (state.onDemandTab === t.id ? ' active' : '') + '" data-od-tab="' + t.id + '">' + t.label + '</button>';
+      }).join('') +
+    '</div>';
+  }
+
+  function bindOnDemandPills() {
+    var btns = $('view-container').querySelectorAll('[data-od-tab]');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].onclick = function () {
+        state.onDemandTab = this.getAttribute('data-od-tab');
+        renderOnDemand();
+      };
+    }
+  }
+
+  function renderPosterCardHtml(item, kind, actionAttr, idx) {
+    var img = kind === 'series' ? item.cover : item.stream_icon;
+    var rating = item.rating ? ('&#9733; ' + esc(item.rating)) : '';
+    return '<button class="poster-card focusable" ' + actionAttr + '="' + idx + '" data-kind="' + kind + '">' +
+      '<div class="poster-thumb">' +
+        (img ? '<img src="' + esc(img) + '" loading="lazy" alt="">' : '<div class="poster-fallback">' + (kind === 'series' ? 'S' : 'F') + '</div>') +
+        (rating ? '<span class="poster-badge">' + rating + '</span>' : '') +
+      '</div>' +
+      '<div class="poster-info"><div class="poster-title">' + esc(item.name) + '</div></div>' +
+    '</button>';
+  }
+
+  function renderOnDemand() {
+    state.detailStack = null;
+    setActiveNav('ondemand');
+
+    if (state.onDemandTab === 'browse') {
+      renderBrowseCategories();
+      return;
+    }
+
+    renderLoading('Carregando On Demand...');
+
+    var needVod = state.onDemandTab === 'all' || state.onDemandTab === 'vod';
+    var needSer = state.onDemandTab === 'all' || state.onDemandTab === 'series';
+
+    Promise.all([
+      needVod ? Xtream.getVodStreams().catch(function () { return []; }) : Promise.resolve([]),
+      needSer ? Xtream.getSeriesList().catch(function () { return []; }) : Promise.resolve([]),
+      needVod ? Xtream.getVodCategories().catch(function () { return []; }) : Promise.resolve([]),
+      needSer ? Xtream.getSeriesCategories().catch(function () { return []; }) : Promise.resolve([])
+    ]).then(function (res) {
+      var vods = res[0];
+      var series = res[1];
+      var vodCats = res[2];
+      var serCats = res[3];
+
+      var cont = Storage.getContinueWatching().filter(function (x) {
+        if (state.onDemandTab === 'vod') return x.type === 'vod';
+        if (state.onDemandTab === 'series') return x.type === 'series';
+        return true;
+      });
+      var favVods = needVod ? Storage.getFavVods() : [];
+      var favSeries = needSer ? Storage.getFavSeries() : [];
+      var myList = favSeries.map(function (s) { return { kind: 'series', item: s }; })
+        .concat(favVods.map(function (v) { return { kind: 'vod', item: v }; }));
+
+      // Recent & Top Rated pools
+      var recentPool = [];
+      if (needVod) {
+        vods.slice().sort(function (a, b) { return Number(b.added || 0) - Number(a.added || 0); })
+          .slice(0, state.onDemandTab === 'all' ? 12 : 20)
+          .forEach(function (v) { recentPool.push({ kind: 'vod', item: v, ts: Number(v.added || 0) }); });
+      }
+      if (needSer) {
+        series.slice().sort(function (a, b) { return Number(b.last_modified || 0) - Number(a.last_modified || 0); })
+          .slice(0, state.onDemandTab === 'all' ? 12 : 20)
+          .forEach(function (s) { recentPool.push({ kind: 'series', item: s, ts: Number(s.last_modified || 0) }); });
+      }
+      recentPool.sort(function (a, b) { return b.ts - a.ts; });
+
+      var topPool = [];
+      if (needVod) {
+        vods.slice().sort(function (a, b) { return (parseFloat(b.rating_5based || b.rating || 0) || 0) - (parseFloat(a.rating_5based || a.rating || 0) || 0); })
+          .slice(0, state.onDemandTab === 'all' ? 10 : 20)
+          .forEach(function (v) { topPool.push({ kind: 'vod', item: v, r: parseFloat(v.rating_5based || v.rating || 0) || 0 }); });
+      }
+      if (needSer) {
+        series.slice().sort(function (a, b) { return (parseFloat(b.rating_5based || b.rating || 0) || 0) - (parseFloat(a.rating_5based || a.rating || 0) || 0); })
+          .slice(0, state.onDemandTab === 'all' ? 10 : 20)
+          .forEach(function (s) { topPool.push({ kind: 'series', item: s, r: parseFloat(s.rating_5based || s.rating || 0) || 0 }); });
+      }
+      topPool.sort(function (a, b) { return b.r - a.r; });
+
+      // Category rails (first 6 non-empty categories for fast TV rendering)
+      var catRails = [];
+      if (needSer && serCats.length) {
+        serCats.slice(0, state.onDemandTab === 'all' ? 3 : 7).forEach(function (c) {
+          var items = series.filter(function (s) { return String(s.category_id) === String(c.category_id); }).slice(0, 16);
+          if (items.length) catRails.push({ title: c.category_name, kind: 'series', items: items });
+        });
+      }
+      if (needVod && vodCats.length) {
+        vodCats.slice(0, state.onDemandTab === 'all' ? 4 : 7).forEach(function (c) {
+          var items = vods.filter(function (v) { return String(v.category_id) === String(c.category_id); }).slice(0, 16);
+          if (items.length) catRails.push({ title: c.category_name, kind: 'vod', items: items });
+        });
+      }
+
+      var html = renderOnDemandPills();
+      var itemRegistry = [];
+
+      function register(kind, item) {
+        var idx = itemRegistry.length;
+        itemRegistry.push({ kind: kind, item: item });
+        return idx;
+      }
+
+      // Rail 1: Continuar Assistindo (16:9 widescreen cards matching mockup)
+      if (cont.length) {
+        html += '<section class="rail"><div class="rail-title">Continuar Assistindo</div><div class="rail-row">';
+        cont.forEach(function (entry, idx) {
+          var pct = entry.duration > 0 ? Math.min(100, Math.round((entry.position / entry.duration) * 100)) : 0;
+          var sub = entry.type === 'series'
+            ? ('T' + entry.season + 'E' + entry.episodeNum + (entry.absNum ? (' • Ep. #' + entry.absNum) : '') + (entry.completed ? ' • Próx. Ep.' : (' • ' + formatRemaining(entry.position, entry.duration))))
+            : formatRemaining(entry.position, entry.duration);
+          html += '<button class="poster-card wide focusable" data-cont-idx="' + idx + '">' +
+            '<div class="poster-thumb">' +
+              (entry.poster ? '<img src="' + esc(entry.poster) + '" loading="lazy" alt="">' : '<div class="poster-fallback">&#9654;</div>') +
+              '<div class="wide-overlay">' +
+                '<div class="poster-title">' + esc(entry.name) + '</div>' +
+                '<div class="poster-sub">' + esc(sub) + '</div>' +
+              '</div>' +
+              '<div class="poster-progress-bar"><div class="poster-progress-fill" style="width:' + pct + '%"></div></div>' +
+            '</div></button>';
+        });
+        html += '</div></section>';
+      }
+
+      // Rail 2: Minha Lista (Favorites of active profile)
+      if (myList.length) {
+        html += '<section class="rail"><div class="rail-title">Minha Lista</div><div class="rail-row">';
+        myList.forEach(function (entry) {
+          var rid = register(entry.kind, entry.item);
+          html += renderPosterCardHtml(entry.item, entry.kind, 'data-reg-idx', rid);
+        });
+        html += '</div></section>';
+      }
+
+      // Rail 3: Adicionados Recentemente
+      if (recentPool.length) {
+        html += '<section class="rail"><div class="rail-title">Adicionados Recentemente</div><div class="rail-row">';
+        recentPool.slice(0, 18).forEach(function (entry) {
+          var rid = register(entry.kind, entry.item);
+          html += renderPosterCardHtml(entry.item, entry.kind, 'data-reg-idx', rid);
+        });
+        html += '</div></section>';
+      }
+
+      // Rail 4: Melhor Avaliados
+      if (topPool.length) {
+        html += '<section class="rail"><div class="rail-title">Melhor Avaliados</div><div class="rail-row">';
+        topPool.slice(0, 18).forEach(function (entry) {
+          var rid = register(entry.kind, entry.item);
+          html += renderPosterCardHtml(entry.item, entry.kind, 'data-reg-idx', rid);
+        });
+        html += '</div></section>';
+      }
+
+      // Category Rails
+      catRails.forEach(function (rail) {
+        html += '<section class="rail"><div class="rail-title">' + esc(rail.title) + '</div><div class="rail-row">';
+        rail.items.forEach(function (it) {
+          var rid = register(rail.kind, it);
+          html += renderPosterCardHtml(it, rail.kind, 'data-reg-idx', rid);
+        });
+        html += '</div></section>';
+      });
+
+      $('view-container').innerHTML = html;
+      bindOnDemandPills();
+
+      var contBtns = $('view-container').querySelectorAll('[data-cont-idx]');
+      for (var i = 0; i < contBtns.length; i++) {
+        contBtns[i].onclick = function () {
+          var entry = cont[Number(this.getAttribute('data-cont-idx'))];
+          if (!entry) return;
+          if (entry.type === 'vod') {
+            playVod({ stream_id: entry.id, name: entry.name, stream_icon: entry.poster, container_extension: entry.ext }, entry.position);
+          } else {
+            openSeriesDetail({ series_id: entry.id, name: entry.name, cover: entry.poster }, true);
+          }
+        };
+      }
+
+      var regBtns = $('view-container').querySelectorAll('[data-reg-idx]');
+      for (var j = 0; j < regBtns.length; j++) {
+        regBtns[j].onclick = function () {
+          var rec = itemRegistry[Number(this.getAttribute('data-reg-idx'))];
+          if (!rec) return;
+          if (rec.kind === 'series') openSeriesDetail(rec.item, false);
+          else openVodDetail(rec.item);
+        };
+      }
+
+      if (!Remote.focusFirst('.poster-card', $('view-container'))) {
+        Remote.focusFirst('.pill-btn', $('view-container'));
+      }
+    }).catch(function (err) {
+      $('view-container').innerHTML = '<div class="empty-state"><h2>Erro ao carregar catálogo</h2><p>' + esc(err.message) + '</p></div>';
+    });
+  }
+
+  // =========================================================================
+  // EXPLORE CATEGORIES (Full Category Column + Sort + Inline Filter)
+  // =========================================================================
+  function sortAndFilterItems(items, sortMode, filterText, recentField) {
+    var list = items.slice();
+    var q = (filterText || '').trim().toLowerCase();
+    if (q) list = list.filter(function (x) { return (x.name || '').toLowerCase().indexOf(q) !== -1; });
+    if (sortMode === 'recent') {
+      list.sort(function (a, b) { return Number(b[recentField] || b.added || 0) - Number(a[recentField] || a.added || 0); });
+    } else if (sortMode === 'rating') {
+      list.sort(function (a, b) { return (parseFloat(b.rating_5based || b.rating || 0) || 0) - (parseFloat(a.rating_5based || a.rating || 0) || 0); });
+    } else if (sortMode === 'az') {
+      list.sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || '')); });
+    }
+    return list;
+  }
+
+  function renderBrowseCategories() {
+    renderLoading('Carregando categorias...');
+    var isVod = state.browseKind === 'vod';
+    var pCats = isVod ? Xtream.getVodCategories() : Xtream.getSeriesCategories();
+    var pList = isVod ? Xtream.getVodStreams() : Xtream.getSeriesList();
+
+    Promise.all([pCats, pList]).then(function (res) {
+      var cats = res[0];
+      var allItems = res[1];
+      var curCat = isVod ? state.vodCatId : state.seriesCatId;
+      var curSort = isVod ? state.vodSort : state.seriesSort;
+      var curFilter = isVod ? state.vodFilter : state.seriesFilter;
+      var curLimit = isVod ? state.vodLimit : state.seriesLimit;
+
+      var byCat = curCat === 'ALL' ? allItems : allItems.filter(function (x) { return String(x.category_id) === String(curCat); });
+      var filtered = sortAndFilterItems(byCat, curSort, curFilter, isVod ? 'added' : 'last_modified');
+
+      var sorts = [
+        { id: 'default', label: 'Padrão' },
+        { id: 'recent', label: 'Recentes' },
+        { id: 'rating', label: 'Melhor Nota' },
+        { id: 'az', label: 'A–Z' }
+      ];
+
+      var html = renderOnDemandPills() +
+        '<div class="page-header" style="margin-bottom:14px;">' +
+          '<div style="display:flex;gap:10px;align-items:center;">' +
+            '<button id="browse-vod-btn" class="btn focusable' + (isVod ? ' btn-primary' : '') + '">Filmes</button>' +
+            '<button id="browse-ser-btn" class="btn focusable' + (!isVod ? ' btn-primary' : '') + '">Séries</button>' +
+            '<span class="page-sub" style="margin-left:8px;">' + filtered.length + ' títulos</span>' +
+          '</div>' +
+          '<div class="catalog-toolbar">' +
+            '<input id="browse-filter-input" class="catalog-filter-input focusable" type="text" placeholder="Filtrar categoria..." value="' + esc(curFilter) + '">' +
+            sorts.map(function (s) {
+              return '<button class="sort-btn focusable' + (curSort === s.id ? ' active' : '') + '" data-sort="' + s.id + '">' + s.label + '</button>';
+            }).join('') +
+          '</div>' +
+        '</div>' +
+        '<div class="catalog-layout">' +
+          '<div class="cat-column" id="browse-cats"></div>' +
+          '<div class="grid-column" id="browse-grid"></div>' +
+        '</div>';
+
+      $('view-container').innerHTML = html;
+      bindOnDemandPills();
+
+      $('browse-vod-btn').onclick = function () { state.browseKind = 'vod'; renderBrowseCategories(); };
+      $('browse-ser-btn').onclick = function () { state.browseKind = 'series'; renderBrowseCategories(); };
+
+      var fInput = $('browse-filter-input');
+      fInput.onchange = function () {
+        if (isVod) { state.vodFilter = fInput.value; state.vodLimit = 60; }
+        else { state.seriesFilter = fInput.value; state.seriesLimit = 60; }
+        renderBrowseCategories();
+      };
+
+      var sBtns = $('view-container').querySelectorAll('[data-sort]');
+      for (var s = 0; s < sBtns.length; s++) {
+        sBtns[s].onclick = function () {
+          var m = this.getAttribute('data-sort');
+          if (isVod) { state.vodSort = m; state.vodLimit = 60; }
+          else { state.seriesSort = m; state.seriesLimit = 60; }
+          renderBrowseCategories();
+        };
+      }
+
+      var catHtml = '<button class="cat-btn focusable' + (curCat === 'ALL' ? ' active' : '') + '" data-cat="ALL">Todos (' + allItems.length + ')</button>';
+      cats.forEach(function (c) {
+        catHtml += '<button class="cat-btn focusable' + (String(curCat) === String(c.category_id) ? ' active' : '') + '" data-cat="' + esc(c.category_id) + '">' + esc(c.category_name) + '</button>';
+      });
+      $('browse-cats').innerHTML = catHtml;
+
+      var catBtns = $('browse-cats').querySelectorAll('.cat-btn');
+      for (var i = 0; i < catBtns.length; i++) {
+        catBtns[i].onclick = function () {
+          var cid = this.getAttribute('data-cat');
+          if (isVod) { state.vodCatId = cid; state.vodLimit = 60; }
+          else { state.seriesCatId = cid; state.seriesLimit = 60; }
+          renderBrowseCategories();
+        };
+      }
+
+      var slice = filtered.slice(0, curLimit);
+      var gridHtml = '<div class="poster-grid">';
+      slice.forEach(function (it, idx) {
+        gridHtml += renderPosterCardHtml(it, isVod ? 'vod' : 'series', 'data-b-idx', idx);
+      });
+      gridHtml += '</div>';
+      if (filtered.length > curLimit) {
+        gridHtml += '<div class="load-more-wrap"><button id="btn-more-browse" class="btn focusable">Carregar mais</button></div>';
+      }
+      $('browse-grid').innerHTML = gridHtml;
+
+      var cards = $('browse-grid').querySelectorAll('[data-b-idx]');
+      for (var j = 0; j < cards.length; j++) {
+        cards[j].onclick = function () {
+          var item = slice[Number(this.getAttribute('data-b-idx'))];
+          if (isVod) openVodDetail(item);
+          else openSeriesDetail(item, false);
+        };
+      }
+      if ($('btn-more-browse')) {
+        $('btn-more-browse').onclick = function () {
+          if (isVod) state.vodLimit += 60; else state.seriesLimit += 60;
+          renderBrowseCategories();
+        };
+      }
+
+      if (!Remote.focusFirst('.poster-card', $('browse-grid'))) {
+        Remote.focusFirst('.cat-btn', $('browse-cats'));
+      }
+    });
+  }
+
+  // =========================================================================
+  // LIVE TV CONTEXT (3 Columns + Profile Favorites + EPG Progress)
   // =========================================================================
   function renderLiveTv() {
     state.detailStack = null;
@@ -230,31 +594,23 @@
       var streams = res[1];
       var favs = Storage.getFavChannels();
 
-      if (state.liveCatId === 'FAV' && !favs.length && cats.length) {
-        state.liveCatId = 'ALL';
-      }
+      if (state.liveCatId === 'FAV' && !favs.length && cats.length) state.liveCatId = 'ALL';
 
       var filtered = [];
-      if (state.liveCatId === 'FAV') {
-        filtered = favs;
-      } else if (state.liveCatId === 'ALL') {
-        filtered = streams;
-      } else {
-        filtered = streams.filter(function (s) { return String(s.category_id) === String(state.liveCatId); });
-      }
+      if (state.liveCatId === 'FAV') filtered = favs;
+      else if (state.liveCatId === 'ALL') filtered = streams;
+      else filtered = streams.filter(function (s) { return String(s.category_id) === String(state.liveCatId); });
       state.liveFiltered = filtered;
 
-      var html = '<div class="page-header"><div><h1 class="page-title">TV ao Vivo</h1>' +
+      var html = '<div class="page-header" style="margin-bottom:14px;"><div><h1 class="page-title">TV ao Vivo</h1>' +
         '<div class="page-sub">' + filtered.length + ' canais nesta categoria</div></div></div>' +
         '<div class="live-layout">' +
           '<div class="cat-column" id="live-cats"></div>' +
           '<div class="channel-list" id="live-channels"></div>' +
           '<div class="epg-panel" id="live-epg"><p style="color:var(--muted);">Selecione um canal para ver a programação (EPG).</p></div>' +
         '</div>';
-
       $('view-container').innerHTML = html;
 
-      // Render categories
       var catHtml = '<button class="cat-btn fav-cat focusable' + (state.liveCatId === 'FAV' ? ' active' : '') + '" data-cat="FAV">&#9733; Favoritos (' + favs.length + ')</button>' +
         '<button class="cat-btn focusable' + (state.liveCatId === 'ALL' ? ' active' : '') + '" data-cat="ALL">Todos os Canais (' + streams.length + ')</button>';
       cats.forEach(function (c) {
@@ -272,7 +628,6 @@
         };
       }
 
-      // Render channels
       var chHtml = '';
       if (!filtered.length) {
         chHtml = '<div class="empty-state" style="min-height:200px;"><p>Nenhum canal encontrado nesta categoria.</p></div>';
@@ -306,13 +661,8 @@
           playLiveChannel(filtered[idx]);
         };
       }
-
-      var moreBtn = $('btn-more-ch');
-      if (moreBtn) {
-        moreBtn.onclick = function () {
-          state.liveChannelLimit += 120;
-          renderLiveTv();
-        };
+      if ($('btn-more-ch')) {
+        $('btn-more-ch').onclick = function () { state.liveChannelLimit += 120; renderLiveTv(); };
       }
 
       if (filtered.length) {
@@ -369,8 +719,7 @@
           '<div class="epg-time">' + (i === 0 ? 'AGORA • ' : '') + esc(t1 + (t2 ? ' - ' + t2 : '')) + '</div>' +
           '<div class="epg-title">' + esc(p.title) + '</div>' +
           (p.description ? '<div class="epg-desc">' + esc(p.description) + '</div>' : '') +
-          bar +
-          '</div>';
+          bar + '</div>';
       }).join('');
     });
   }
@@ -393,145 +742,8 @@
   }
 
   // =========================================================================
-  // SORT & FILTER HELPERS FOR VOD / SERIES
+  // VOD & SERIES DETAILS
   // =========================================================================
-  function sortAndFilterItems(items, sortMode, filterText, recentField) {
-    var list = items.slice();
-    var q = (filterText || '').trim().toLowerCase();
-    if (q) {
-      list = list.filter(function (x) { return (x.name || '').toLowerCase().indexOf(q) !== -1; });
-    }
-    if (sortMode === 'recent') {
-      list.sort(function (a, b) {
-        return Number(b[recentField] || b.added || 0) - Number(a[recentField] || a.added || 0);
-      });
-    } else if (sortMode === 'rating') {
-      list.sort(function (a, b) {
-        var ra = parseFloat(a.rating_5based || a.rating || 0) || 0;
-        var rb = parseFloat(b.rating_5based || b.rating || 0) || 0;
-        return rb - ra;
-      });
-    } else if (sortMode === 'az') {
-      list.sort(function (a, b) {
-        return String(a.name || '').localeCompare(String(b.name || ''));
-      });
-    }
-    return list;
-  }
-
-  function renderToolbarHtml(kind, sortMode, filterText) {
-    var sorts = [
-      { id: 'default', label: 'Padrão' },
-      { id: 'recent', label: 'Recentes' },
-      { id: 'rating', label: 'Melhor Nota' },
-      { id: 'az', label: 'A–Z' }
-    ];
-    return '<div class="catalog-toolbar">' +
-      '<input id="' + kind + '-filter-input" class="catalog-filter-input focusable" type="text" placeholder="Filtrar nesta categoria..." value="' + esc(filterText || '') + '">' +
-      sorts.map(function (s) {
-        return '<button class="sort-btn focusable' + (sortMode === s.id ? ' active' : '') + '" data-sort="' + s.id + '">' + s.label + '</button>';
-      }).join('') +
-    '</div>';
-  }
-
-  // =========================================================================
-  // MOVIES (VOD) VIEW
-  // =========================================================================
-  function renderVod() {
-    state.detailStack = null;
-    setActiveNav('vod');
-    renderLoading('Carregando catálogo de filmes...');
-
-    Promise.all([Xtream.getVodCategories(), Xtream.getVodStreams()]).then(function (res) {
-      var cats = res[0];
-      var streams = res[1];
-      var byCat = state.vodCatId === 'ALL'
-        ? streams
-        : streams.filter(function (v) { return String(v.category_id) === String(state.vodCatId); });
-      var filtered = sortAndFilterItems(byCat, state.vodSort, state.vodFilter, 'added');
-
-      var html = '<div class="page-header"><div><h1 class="page-title">Filmes</h1>' +
-        '<div class="page-sub">' + filtered.length + ' títulos</div></div>' +
-        renderToolbarHtml('vod', state.vodSort, state.vodFilter) +
-        '</div>' +
-        '<div class="catalog-layout">' +
-          '<div class="cat-column" id="vod-cats"></div>' +
-          '<div class="grid-column" id="vod-grid-col"></div>' +
-        '</div>';
-      $('view-container').innerHTML = html;
-
-      var fInput = $('vod-filter-input');
-      if (fInput) {
-        fInput.onchange = function () { state.vodFilter = fInput.value; state.vodLimit = 60; renderVod(); };
-        fInput.onkeydown = function (e) {
-          if (e.key === 'Enter') { state.vodFilter = fInput.value; state.vodLimit = 60; renderVod(); }
-        };
-      }
-      var sBtns = $('view-container').querySelectorAll('[data-sort]');
-      for (var s = 0; s < sBtns.length; s++) {
-        sBtns[s].onclick = function () {
-          state.vodSort = this.getAttribute('data-sort');
-          state.vodLimit = 60;
-          renderVod();
-        };
-      }
-
-      var catHtml = '<button class="cat-btn focusable' + (state.vodCatId === 'ALL' ? ' active' : '') + '" data-cat="ALL">Todos (' + streams.length + ')</button>';
-      cats.forEach(function (c) {
-        catHtml += '<button class="cat-btn focusable' + (String(state.vodCatId) === String(c.category_id) ? ' active' : '') + '" data-cat="' + esc(c.category_id) + '">' + esc(c.category_name) + '</button>';
-      });
-      $('vod-cats').innerHTML = catHtml;
-
-      var catBtns = $('vod-cats').querySelectorAll('.cat-btn');
-      for (var i = 0; i < catBtns.length; i++) {
-        catBtns[i].onclick = function () {
-          state.vodCatId = this.getAttribute('data-cat');
-          state.vodLimit = 60;
-          renderVod();
-        };
-      }
-
-      var slice = filtered.slice(0, state.vodLimit);
-      var gridHtml = '<div class="poster-grid">';
-      slice.forEach(function (v, idx) {
-        var prog = Storage.getVodProgress(v.stream_id);
-        var pct = prog && prog.duration > 0 ? Math.min(100, Math.round((prog.position / prog.duration) * 100)) : 0;
-        gridHtml += '<button class="poster-card focusable" data-vod-idx="' + idx + '">' +
-          '<div class="poster-thumb">' +
-            (v.stream_icon ? '<img src="' + esc(v.stream_icon) + '" loading="lazy" alt="">' : '<div class="poster-fallback">&#127916;</div>') +
-            (v.rating ? '<span class="poster-badge">&#9733; ' + esc(v.rating) + '</span>' : '') +
-            (pct > 0 ? '<div class="poster-progress-bar"><div class="poster-progress-fill" style="width:' + pct + '%"></div></div>' : '') +
-          '</div>' +
-          '<div class="poster-info"><div class="poster-title">' + esc(v.name) + '</div></div></button>';
-      });
-      gridHtml += '</div>';
-      if (filtered.length > state.vodLimit) {
-        gridHtml += '<div class="load-more-wrap"><button id="btn-more-vod" class="btn focusable">Carregar mais filmes</button></div>';
-      }
-      $('vod-grid-col').innerHTML = gridHtml;
-
-      var cards = $('vod-grid-col').querySelectorAll('[data-vod-idx]');
-      for (var j = 0; j < cards.length; j++) {
-        cards[j].onclick = function () {
-          openVodDetail(slice[Number(this.getAttribute('data-vod-idx'))]);
-        };
-      }
-      var more = $('btn-more-vod');
-      if (more) {
-        more.onclick = function () {
-          state.vodLimit += 60;
-          renderVod();
-        };
-      }
-
-      if (!Remote.focusFirst('.poster-card', $('vod-grid-col'))) {
-        Remote.focusFirst('.cat-btn', $('vod-cats'));
-      }
-    }).catch(function (err) {
-      $('view-container').innerHTML = '<div class="empty-state"><h2>Erro ao carregar Filmes</h2><p>' + esc(err.message) + '</p></div>';
-    });
-  }
-
   function openVodDetail(vod) {
     state.detailStack = { type: 'vod', item: vod };
     renderLoading('Carregando detalhes do filme...');
@@ -539,9 +751,7 @@
     Xtream.getVodInfo(vod.stream_id).catch(function () { return {}; }).then(function (data) {
       var info = (data && data.info) || {};
       var movieData = (data && data.movie_data) || {};
-      var merged = Object.assign({}, vod, {
-        container_extension: movieData.container_extension || vod.container_extension || 'mp4'
-      });
+      var merged = Object.assign({}, vod, { container_extension: movieData.container_extension || vod.container_extension || 'mp4' });
       var prog = Storage.getVodProgress(merged.stream_id);
       var isFav = Storage.isFavVod(merged.stream_id);
 
@@ -562,20 +772,18 @@
               '<div class="detail-actions">' +
                 (prog ? '<button id="btn-resume-vod" class="btn btn-primary focusable">&#9654; Continuar (' + esc(formatRemaining(prog.position, prog.duration)) + ')</button>' : '') +
                 '<button id="btn-play-vod" class="btn ' + (prog ? '' : 'btn-primary ') + 'focusable">&#9654; ' + (prog ? 'Assistir do Início' : 'Assistir Agora') + '</button>' +
-                '<button id="btn-fav-vod" class="btn focusable">' + (isFav ? '&#9733; Nos Favoritos' : '&#9734; Favoritar') + '</button>' +
+                '<button id="btn-fav-vod" class="btn focusable">' + (isFav ? '&#9733; Na Minha Lista' : '+ Minha Lista') + '</button>' +
               '</div>' +
             '</div>' +
           '</div>' +
         '</div>';
 
       $('detail-back').onclick = function () { navigateTo(state.view); };
-      if ($('btn-resume-vod')) {
-        $('btn-resume-vod').onclick = function () { playVod(merged, prog.position); };
-      }
+      if ($('btn-resume-vod')) $('btn-resume-vod').onclick = function () { playVod(merged, prog.position); };
       $('btn-play-vod').onclick = function () { playVod(merged, 0); };
       $('btn-fav-vod').onclick = function () {
         var added = Storage.toggleFavVod(merged);
-        showToast(added ? 'Filme adicionado aos Favoritos' : 'Filme removido dos Favoritos');
+        showToast(added ? 'Adicionado à Minha Lista' : 'Removido da Minha Lista');
         openVodDetail(merged);
       };
       Remote.focus($('btn-resume-vod') || $('btn-play-vod'));
@@ -593,106 +801,8 @@
     });
   }
 
-  // =========================================================================
-  // SERIES VIEW (With Smart Last-Episode & Absolute Episode Number)
-  // =========================================================================
-  function renderSeries() {
-    state.detailStack = null;
-    setActiveNav('series');
-    renderLoading('Carregando catálogo de séries...');
-
-    Promise.all([Xtream.getSeriesCategories(), Xtream.getSeriesList()]).then(function (res) {
-      var cats = res[0];
-      var list = res[1];
-      var byCat = state.seriesCatId === 'ALL'
-        ? list
-        : list.filter(function (s) { return String(s.category_id) === String(state.seriesCatId); });
-      var filtered = sortAndFilterItems(byCat, state.seriesSort, state.seriesFilter, 'last_modified');
-
-      var html = '<div class="page-header"><div><h1 class="page-title">Séries</h1>' +
-        '<div class="page-sub">' + filtered.length + ' séries</div></div>' +
-        renderToolbarHtml('ser', state.seriesSort, state.seriesFilter) +
-        '</div>' +
-        '<div class="catalog-layout">' +
-          '<div class="cat-column" id="ser-cats"></div>' +
-          '<div class="grid-column" id="ser-grid-col"></div>' +
-        '</div>';
-      $('view-container').innerHTML = html;
-
-      var fInput = $('ser-filter-input');
-      if (fInput) {
-        fInput.onchange = function () { state.seriesFilter = fInput.value; state.seriesLimit = 60; renderSeries(); };
-        fInput.onkeydown = function (e) {
-          if (e.key === 'Enter') { state.seriesFilter = fInput.value; state.seriesLimit = 60; renderSeries(); }
-        };
-      }
-      var sBtns = $('view-container').querySelectorAll('[data-sort]');
-      for (var s = 0; s < sBtns.length; s++) {
-        sBtns[s].onclick = function () {
-          state.seriesSort = this.getAttribute('data-sort');
-          state.seriesLimit = 60;
-          renderSeries();
-        };
-      }
-
-      var catHtml = '<button class="cat-btn focusable' + (state.seriesCatId === 'ALL' ? ' active' : '') + '" data-cat="ALL">Todas (' + list.length + ')</button>';
-      cats.forEach(function (c) {
-        catHtml += '<button class="cat-btn focusable' + (String(state.seriesCatId) === String(c.category_id) ? ' active' : '') + '" data-cat="' + esc(c.category_id) + '">' + esc(c.category_name) + '</button>';
-      });
-      $('ser-cats').innerHTML = catHtml;
-
-      var catBtns = $('ser-cats').querySelectorAll('.cat-btn');
-      for (var i = 0; i < catBtns.length; i++) {
-        catBtns[i].onclick = function () {
-          state.seriesCatId = this.getAttribute('data-cat');
-          state.seriesLimit = 60;
-          renderSeries();
-        };
-      }
-
-      var slice = filtered.slice(0, state.seriesLimit);
-      var gridHtml = '<div class="poster-grid">';
-      slice.forEach(function (s, idx) {
-        var last = Storage.getSeriesLastState(s.series_id);
-        var lastBadge = last ? ('T' + last.season + 'E' + last.episodeNum + (last.absNum ? (' • #' + last.absNum) : '')) : '';
-        gridHtml += '<button class="poster-card focusable" data-ser-idx="' + idx + '">' +
-          '<div class="poster-thumb">' +
-            (s.cover ? '<img src="' + esc(s.cover) + '" loading="lazy" alt="">' : '<div class="poster-fallback">&#128250;</div>') +
-            (lastBadge ? '<span class="poster-badge">' + esc(lastBadge) + '</span>' : (s.rating ? '<span class="poster-badge">&#9733; ' + esc(s.rating) + '</span>' : '')) +
-          '</div>' +
-          '<div class="poster-info"><div class="poster-title">' + esc(s.name) + '</div></div></button>';
-      });
-      gridHtml += '</div>';
-      if (filtered.length > state.seriesLimit) {
-        gridHtml += '<div class="load-more-wrap"><button id="btn-more-ser" class="btn focusable">Carregar mais séries</button></div>';
-      }
-      $('ser-grid-col').innerHTML = gridHtml;
-
-      var cards = $('ser-grid-col').querySelectorAll('[data-ser-idx]');
-      for (var j = 0; j < cards.length; j++) {
-        cards[j].onclick = function () {
-          openSeriesDetail(slice[Number(this.getAttribute('data-ser-idx'))], false);
-        };
-      }
-      var more = $('btn-more-ser');
-      if (more) {
-        more.onclick = function () {
-          state.seriesLimit += 60;
-          renderSeries();
-        };
-      }
-
-      if (!Remote.focusFirst('.poster-card', $('ser-grid-col'))) {
-        Remote.focusFirst('.cat-btn', $('ser-cats'));
-      }
-    }).catch(function (err) {
-      $('view-container').innerHTML = '<div class="empty-state"><h2>Erro ao carregar Séries</h2><p>' + esc(err.message) + '</p></div>';
-    });
-  }
-
   function cleanEpisodeTitle(ep, fallbackNum) {
     var raw = (ep.title || (ep.info && ep.info.name) || '').trim();
-    // Clean dangling dashes like "Black Clover - S02E02 -" from Xtream providers
     raw = raw.replace(/\s*-\s*$/, '').trim();
     return raw || ('Episódio ' + fallbackNum);
   }
@@ -724,39 +834,21 @@
     var first = allEpisodes[0];
     var last = Storage.getSeriesLastState(seriesId);
     if (!last) {
-      return {
-        episode: first,
-        resumeAt: 0,
-        label: 'Assistir T' + first.season + 'E' + first.episode_num + ' (Ep. #' + first.abs_num + ')'
-      };
+      return { episode: first, resumeAt: 0, label: 'Assistir T' + first.season + 'E' + first.episode_num + ' (Ep. #' + first.abs_num + ')' };
     }
-
     var idx = -1;
     for (var i = 0; i < allEpisodes.length; i++) {
       if (String(allEpisodes[i].id) === String(last.episodeId)) { idx = i; break; }
     }
     if (idx === -1) {
-      return {
-        episode: first,
-        resumeAt: 0,
-        label: 'Assistir T' + first.season + 'E' + first.episode_num + ' (Ep. #' + first.abs_num + ')'
-      };
+      return { episode: first, resumeAt: 0, label: 'Assistir T' + first.season + 'E' + first.episode_num + ' (Ep. #' + first.abs_num + ')' };
     }
-
     if (last.completed && allEpisodes[idx + 1]) {
       var nxt = allEpisodes[idx + 1];
-      return {
-        episode: nxt,
-        resumeAt: 0,
-        label: 'Próximo: T' + nxt.season + 'E' + nxt.episode_num + ' (Ep. #' + nxt.abs_num + ')'
-      };
+      return { episode: nxt, resumeAt: 0, label: 'Próximo: T' + nxt.season + 'E' + nxt.episode_num + ' (Ep. #' + nxt.abs_num + ')' };
     }
     var cur = allEpisodes[idx];
-    return {
-      episode: cur,
-      resumeAt: last.position || 0,
-      label: 'Continuar T' + cur.season + 'E' + cur.episode_num + ' (Ep. #' + cur.abs_num + ')'
-    };
+    return { episode: cur, resumeAt: last.position || 0, label: 'Continuar T' + cur.season + 'E' + cur.episode_num + ' (Ep. #' + cur.abs_num + ')' };
   }
 
   function openSeriesDetail(series, autoPlayResume) {
@@ -779,7 +871,6 @@
         playSeriesEpisode(state.detailStack.item, target.episode, target.resumeAt, flat.all);
         return;
       }
-
       renderSeriesDetailScreen();
     }).catch(function (err) {
       $('view-container').innerHTML = '<div class="empty-state"><h2>Erro ao carregar Série</h2><p>' + esc(err.message) + '</p></div>';
@@ -811,26 +902,21 @@
           '<p class="detail-plot">' + esc(info.plot || 'Sem sinopse disponível.') + '</p>' +
           '<div class="detail-actions">' +
             (target ? '<button id="btn-ser-resume" class="btn btn-primary focusable">&#9654; ' + esc(target.label) + '</button>' : '') +
-            '<button id="btn-ser-fav" class="btn focusable">' + (isFav ? '&#9733; Nos Favoritos' : '&#9734; Favoritar') + '</button>' +
+            '<button id="btn-ser-fav" class="btn focusable">' + (isFav ? '&#9733; Na Minha Lista' : '+ Minha Lista') + '</button>' +
           '</div>' +
         '</div>' +
       '</div>';
 
-    // Season tabs
     html += '<div class="season-tabs" id="season-tabs">';
     flat.seasons.forEach(function (sKey) {
       html += '<button class="btn focusable' + (String(sKey) === String(ctx.season) ? ' btn-primary' : '') + '" data-season="' + esc(sKey) + '">Temporada ' + esc(sKey) + '</button>';
     });
     html += '</div>';
 
-    // Episodes (with Absolute Episode Number + optional plot/duration)
     html += '<div class="episode-list" id="episode-list">';
     seasonEps.forEach(function (rawEp, idx) {
       var ep = (flat.byId && flat.byId[String(rawEp.id)]) || Object.assign({}, rawEp, {
-        season: String(ctx.season),
-        episode_num: Number(rawEp.episode_num || (idx + 1)),
-        abs_num: idx + 1,
-        title: cleanEpisodeTitle(rawEp, idx + 1)
+        season: String(ctx.season), episode_num: Number(rawEp.episode_num || (idx + 1)), abs_num: idx + 1, title: cleanEpisodeTitle(rawEp, idx + 1)
       });
       var epProg = Storage.getEpisodeProgress(ep.id);
       var isCurrent = target && target.episode && String(target.episode.id) === String(ep.id);
@@ -838,9 +924,8 @@
       var subParts = [];
       if (ep.info && ep.info.duration) subParts.push(ep.info.duration);
       if (epProg) {
-        if (epProg.completed) {
-          badge = '<span class="ep-badge done">Assistido</span>';
-        } else if (epProg.position > 10) {
+        if (epProg.completed) badge = '<span class="ep-badge done">Assistido</span>';
+        else if (epProg.position > 10) {
           badge = '<span class="ep-badge">Em andamento</span>';
           subParts.push(formatRemaining(epProg.position, epProg.duration));
         }
@@ -851,8 +936,7 @@
         '<div class="ep-abs">Ep. #' + esc(ep.abs_num) + '</div></div>' +
         '<div class="ep-info"><div class="ep-title">' + esc(ep.title) + '</div>' +
         (subParts.length ? '<div class="ep-status">' + esc(subParts.join(' • ')) + '</div>' : '') +
-        plot + '</div>' +
-        badge + '</button>';
+        plot + '</div>' + badge + '</button>';
     });
     html += '</div></div>';
 
@@ -860,32 +944,24 @@
 
     $('detail-back').onclick = function () { navigateTo(state.view); };
     if ($('btn-ser-resume') && target) {
-      $('btn-ser-resume').onclick = function () {
-        playSeriesEpisode(series, target.episode, target.resumeAt, flat.all);
-      };
+      $('btn-ser-resume').onclick = function () { playSeriesEpisode(series, target.episode, target.resumeAt, flat.all); };
     }
     $('btn-ser-fav').onclick = function () {
       var added = Storage.toggleFavSeries(series);
-      showToast(added ? 'Série adicionada aos Favoritos' : 'Série removida dos Favoritos');
+      showToast(added ? 'Adicionado à Minha Lista' : 'Removido da Minha Lista');
       renderSeriesDetailScreen();
     };
-
     var sBtns = $('season-tabs').querySelectorAll('[data-season]');
     for (var i = 0; i < sBtns.length; i++) {
-      sBtns[i].onclick = function () {
-        ctx.season = this.getAttribute('data-season');
-        renderSeriesDetailScreen();
-      };
+      sBtns[i].onclick = function () { ctx.season = this.getAttribute('data-season'); renderSeriesDetailScreen(); };
     }
-
     var epBtns = $('episode-list').querySelectorAll('[data-ep-idx]');
     for (var j = 0; j < epBtns.length; j++) {
       epBtns[j].onclick = function () {
         var rawEp = seasonEps[Number(this.getAttribute('data-ep-idx'))];
         var ep = (flat.byId && flat.byId[String(rawEp.id)]) || Object.assign({}, rawEp, { season: String(ctx.season) });
         var epProg = Storage.getEpisodeProgress(ep.id);
-        var resumeAt = (epProg && !epProg.completed) ? epProg.position : 0;
-        playSeriesEpisode(series, ep, resumeAt, flat.all);
+        playSeriesEpisode(series, ep, (epProg && !epProg.completed) ? epProg.position : 0, flat.all);
       };
     }
 
@@ -918,137 +994,16 @@
   }
 
   // =========================================================================
-  // SEARCH VIEW (Unified across Live, VOD, Series + Virtual Keyboard)
-  // =========================================================================
-  function renderSearch() {
-    state.detailStack = null;
-    setActiveNav('search');
-
-    var keys = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.split('');
-    var vkbHtml = keys.map(function (k) {
-      return '<button class="vkb-key focusable" data-key="' + k + '">' + k + '</button>';
-    }).join('') +
-      '<button class="vkb-key focusable" data-key="SPACE">ESPAÇO</button>' +
-      '<button class="vkb-key focusable" data-key="DEL">&#9003;</button>' +
-      '<button class="vkb-key focusable" data-key="CLEAR">LIMPAR</button>';
-
-    $('view-container').innerHTML =
-      '<div class="page-header"><div><h1 class="page-title">Busca</h1>' +
-      '<div class="page-sub">Pesquise em Canais, Filmes e Séries</div></div></div>' +
-      '<div class="search-bar-row">' +
-        '<input id="search-input" class="search-input focusable" type="text" placeholder="Digite o nome..." value="' + esc(state.searchQuery) + '">' +
-        '<button id="btn-do-search" class="btn btn-primary focusable">Buscar</button>' +
-      '</div>' +
-      '<div class="vkb" id="vkb">' + vkbHtml + '</div>' +
-      '<div id="search-results"></div>';
-
-    var input = $('search-input');
-    input.oninput = function () { state.searchQuery = input.value; };
-    $('btn-do-search').onclick = function () {
-      state.searchQuery = input.value.trim();
-      executeSearch();
-    };
-
-    var kBtns = $('vkb').querySelectorAll('.vkb-key');
-    for (var i = 0; i < kBtns.length; i++) {
-      kBtns[i].onclick = function () {
-        var k = this.getAttribute('data-key');
-        if (k === 'SPACE') input.value += ' ';
-        else if (k === 'DEL') input.value = input.value.slice(0, -1);
-        else if (k === 'CLEAR') input.value = '';
-        else input.value += k;
-        state.searchQuery = input.value;
-        if (state.searchQuery.trim().length >= 2) executeSearch();
-      };
-    }
-
-    if (state.searchQuery.trim().length >= 2) executeSearch();
-    Remote.focusFirst('.vkb-key', $('vkb'));
-  }
-
-  function executeSearch() {
-    var q = state.searchQuery.trim().toLowerCase();
-    var box = $('search-results');
-    if (!box) return;
-    if (q.length < 2) {
-      box.innerHTML = '<p style="color:var(--muted);">Digite pelo menos 2 caracteres.</p>';
-      return;
-    }
-    box.innerHTML = '<p style="color:var(--muted);">Buscando...</p>';
-
-    Promise.all([
-      Xtream.getLiveStreams().catch(function () { return []; }),
-      Xtream.getVodStreams().catch(function () { return []; }),
-      Xtream.getSeriesList().catch(function () { return []; })
-    ]).then(function (res) {
-      var liveHits = res[0].filter(function (x) { return (x.name || '').toLowerCase().indexOf(q) !== -1; }).slice(0, 20);
-      var vodHits = res[1].filter(function (x) { return (x.name || '').toLowerCase().indexOf(q) !== -1; }).slice(0, 20);
-      var serHits = res[2].filter(function (x) { return (x.name || '').toLowerCase().indexOf(q) !== -1; }).slice(0, 20);
-
-      if (!liveHits.length && !vodHits.length && !serHits.length) {
-        box.innerHTML = '<p style="color:var(--muted);">Nenhum resultado encontrado para "' + esc(state.searchQuery) + '".</p>';
-        return;
-      }
-
-      var html = '';
-      if (liveHits.length) {
-        html += '<section class="rail"><div class="rail-title">Canais (' + liveHits.length + ')</div><div class="rail-row">';
-        liveHits.forEach(function (ch, idx) {
-          html += '<button class="channel-tile focusable" data-sr="live" data-idx="' + idx + '">' +
-            (ch.stream_icon ? '<img src="' + esc(ch.stream_icon) + '" alt="">' : '<div style="height:60px;display:flex;align-items:center;">TV</div>') +
-            '<div class="tile-name">' + esc(ch.name) + '</div></button>';
-        });
-        html += '</div></section>';
-      }
-      if (vodHits.length) {
-        html += '<section class="rail"><div class="rail-title">Filmes (' + vodHits.length + ')</div><div class="rail-row">';
-        vodHits.forEach(function (v, idx) {
-          html += '<button class="poster-card focusable" data-sr="vod" data-idx="' + idx + '">' +
-            '<div class="poster-thumb">' + (v.stream_icon ? '<img src="' + esc(v.stream_icon) + '" alt="">' : '<div class="poster-fallback">F</div>') + '</div>' +
-            '<div class="poster-info"><div class="poster-title">' + esc(v.name) + '</div></div></button>';
-        });
-        html += '</div></section>';
-      }
-      if (serHits.length) {
-        html += '<section class="rail"><div class="rail-title">Séries (' + serHits.length + ')</div><div class="rail-row">';
-        serHits.forEach(function (s, idx) {
-          html += '<button class="poster-card focusable" data-sr="series" data-idx="' + idx + '">' +
-            '<div class="poster-thumb">' + (s.cover ? '<img src="' + esc(s.cover) + '" alt="">' : '<div class="poster-fallback">S</div>') + '</div>' +
-            '<div class="poster-info"><div class="poster-title">' + esc(s.name) + '</div></div></button>';
-        });
-        html += '</div></section>';
-      }
-
-      box.innerHTML = html;
-      var srBtns = box.querySelectorAll('[data-sr]');
-      for (var i = 0; i < srBtns.length; i++) {
-        srBtns[i].onclick = function () {
-          var kind = this.getAttribute('data-sr');
-          var idx = Number(this.getAttribute('data-idx'));
-          if (kind === 'live') {
-            state.liveFiltered = liveHits;
-            state.liveSelectedIdx = idx;
-            playLiveChannel(liveHits[idx]);
-          } else if (kind === 'vod') {
-            openVodDetail(vodHits[idx]);
-          } else {
-            openSeriesDetail(serHits[idx], false);
-          }
-        };
-      }
-    });
-  }
-
-  // =========================================================================
-  // LIVE STREAMING VIEW (Twitch Native HLS + Kick Embed)
+  // LIVE STREAMING CONTEXT (Twitch Native HLS + Kick Auto-Fullscreen)
   // =========================================================================
   function renderStreaming() {
     state.detailStack = null;
     setActiveNav('streaming');
     var streamers = Storage.getStreamers();
+    var prof = Storage.getActiveProfile();
 
     var html = '<div class="page-header"><div><h1 class="page-title">Live Streaming</h1>' +
-      '<div class="page-sub">Twitch (player nativo) e Kick — gerencie seus canais aqui ou pelo celular em /setup.html</div></div></div>' +
+      '<div class="page-sub">Twitch e Kick do perfil <strong>' + esc(prof ? prof.name : '') + '</strong></div></div></div>' +
       '<div class="streamer-add-bar">' +
         '<button id="btn-plat-twitch" class="btn btn-primary focusable" data-plat="twitch">Twitch</button>' +
         '<button id="btn-plat-kick" class="btn focusable" data-plat="kick">Kick</button>' +
@@ -1058,7 +1013,7 @@
 
     if (!streamers.length) {
       html += '<div class="empty-state" style="min-height:240px;">' +
-        '<h2>Nenhum streamer adicionado</h2>' +
+        '<h2>Nenhum streamer adicionado neste perfil</h2>' +
         '<p>Adicione canais da <strong>Twitch</strong> ou da <strong>Kick</strong> acima (ou pelo celular em <strong>' + esc(getSetupUrl()) + '</strong>).</p>' +
       '</div>';
     } else {
@@ -1085,22 +1040,14 @@
     var selectedPlatform = 'twitch';
     var btnTw = $('btn-plat-twitch');
     var btnKk = $('btn-plat-kick');
-    btnTw.onclick = function () {
-      selectedPlatform = 'twitch';
-      btnTw.classList.add('btn-primary');
-      btnKk.classList.remove('btn-primary');
-    };
-    btnKk.onclick = function () {
-      selectedPlatform = 'kick';
-      btnKk.classList.add('btn-primary');
-      btnTw.classList.remove('btn-primary');
-    };
+    btnTw.onclick = function () { selectedPlatform = 'twitch'; btnTw.classList.add('btn-primary'); btnKk.classList.remove('btn-primary'); };
+    btnKk.onclick = function () { selectedPlatform = 'kick'; btnKk.classList.add('btn-primary'); btnTw.classList.remove('btn-primary'); };
 
     $('btn-add-streamer').onclick = function () {
       var val = ($('streamer-channel-input').value || '').trim();
       if (!val) { showToast('Digite o nome do canal.'); return; }
       if (Storage.addStreamer(selectedPlatform, val, val)) {
-        showToast('Canal adicionado em Live Streaming!');
+        showToast('Canal adicionado!');
         renderStreaming();
       } else {
         showToast('Este canal já está na lista.');
@@ -1142,6 +1089,115 @@
   }
 
   // =========================================================================
+  // SEARCH VIEW
+  // =========================================================================
+  function renderSearch() {
+    state.detailStack = null;
+    setActiveNav('search');
+
+    var keys = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.split('');
+    var vkbHtml = keys.map(function (k) {
+      return '<button class="vkb-key focusable" data-key="' + k + '">' + k + '</button>';
+    }).join('') +
+      '<button class="vkb-key focusable" data-key="SPACE">ESPAÇO</button>' +
+      '<button class="vkb-key focusable" data-key="DEL">&#9003;</button>' +
+      '<button class="vkb-key focusable" data-key="CLEAR">LIMPAR</button>';
+
+    $('view-container').innerHTML =
+      '<div class="page-header"><div><h1 class="page-title">Busca</h1>' +
+      '<div class="page-sub">Pesquise em Canais, Filmes e Séries</div></div></div>' +
+      '<div class="search-bar-row">' +
+        '<input id="search-input" class="search-input focusable" type="text" placeholder="Digite o nome..." value="' + esc(state.searchQuery) + '">' +
+        '<button id="btn-do-search" class="btn btn-primary focusable">Buscar</button>' +
+      '</div>' +
+      '<div class="vkb" id="vkb">' + vkbHtml + '</div>' +
+      '<div id="search-results"></div>';
+
+    var input = $('search-input');
+    input.oninput = function () { state.searchQuery = input.value; };
+    $('btn-do-search').onclick = function () { state.searchQuery = input.value.trim(); executeSearch(); };
+
+    var kBtns = $('vkb').querySelectorAll('.vkb-key');
+    for (var i = 0; i < kBtns.length; i++) {
+      kBtns[i].onclick = function () {
+        var k = this.getAttribute('data-key');
+        if (k === 'SPACE') input.value += ' ';
+        else if (k === 'DEL') input.value = input.value.slice(0, -1);
+        else if (k === 'CLEAR') input.value = '';
+        else input.value += k;
+        state.searchQuery = input.value;
+        if (state.searchQuery.trim().length >= 2) executeSearch();
+      };
+    }
+
+    if (state.searchQuery.trim().length >= 2) executeSearch();
+    Remote.focusFirst('.vkb-key', $('vkb'));
+  }
+
+  function executeSearch() {
+    var q = state.searchQuery.trim().toLowerCase();
+    var box = $('search-results');
+    if (!box) return;
+    if (q.length < 2) { box.innerHTML = '<p style="color:var(--muted);">Digite pelo menos 2 caracteres.</p>'; return; }
+    box.innerHTML = '<p style="color:var(--muted);">Buscando...</p>';
+
+    Promise.all([
+      Xtream.getLiveStreams().catch(function () { return []; }),
+      Xtream.getVodStreams().catch(function () { return []; }),
+      Xtream.getSeriesList().catch(function () { return []; })
+    ]).then(function (res) {
+      var liveHits = res[0].filter(function (x) { return (x.name || '').toLowerCase().indexOf(q) !== -1; }).slice(0, 20);
+      var vodHits = res[1].filter(function (x) { return (x.name || '').toLowerCase().indexOf(q) !== -1; }).slice(0, 20);
+      var serHits = res[2].filter(function (x) { return (x.name || '').toLowerCase().indexOf(q) !== -1; }).slice(0, 20);
+
+      if (!liveHits.length && !vodHits.length && !serHits.length) {
+        box.innerHTML = '<p style="color:var(--muted);">Nenhum resultado encontrado para "' + esc(state.searchQuery) + '".</p>';
+        return;
+      }
+
+      var html = '';
+      if (liveHits.length) {
+        html += '<section class="rail"><div class="rail-title">Canais (' + liveHits.length + ')</div><div class="rail-row">';
+        liveHits.forEach(function (ch, idx) {
+          html += '<button class="channel-tile focusable" data-sr="live" data-idx="' + idx + '">' +
+            (ch.stream_icon ? '<img src="' + esc(ch.stream_icon) + '" alt="">' : '<div style="height:60px;display:flex;align-items:center;">TV</div>') +
+            '<div class="tile-name">' + esc(ch.name) + '</div></button>';
+        });
+        html += '</div></section>';
+      }
+      if (vodHits.length) {
+        html += '<section class="rail"><div class="rail-title">Filmes (' + vodHits.length + ')</div><div class="rail-row">';
+        vodHits.forEach(function (v, idx) { html += renderPosterCardHtml(v, 'vod', 'data-sr-vod', idx); });
+        html += '</div></section>';
+      }
+      if (serHits.length) {
+        html += '<section class="rail"><div class="rail-title">Séries (' + serHits.length + ')</div><div class="rail-row">';
+        serHits.forEach(function (s, idx) { html += renderPosterCardHtml(s, 'series', 'data-sr-ser', idx); });
+        html += '</div></section>';
+      }
+
+      box.innerHTML = html;
+      var lBtns = box.querySelectorAll('[data-sr="live"]');
+      for (var i = 0; i < lBtns.length; i++) {
+        lBtns[i].onclick = function () {
+          var idx = Number(this.getAttribute('data-idx'));
+          state.liveFiltered = liveHits;
+          state.liveSelectedIdx = idx;
+          playLiveChannel(liveHits[idx]);
+        };
+      }
+      var vBtns = box.querySelectorAll('[data-sr-vod]');
+      for (var j = 0; j < vBtns.length; j++) {
+        vBtns[j].onclick = function () { openVodDetail(vodHits[Number(this.getAttribute('data-sr-vod'))]); };
+      }
+      var sBtns = box.querySelectorAll('[data-sr-ser]');
+      for (var k = 0; k < sBtns.length; k++) {
+        sBtns[k].onclick = function () { openSeriesDetail(serHits[Number(this.getAttribute('data-sr-ser'))], false); };
+      }
+    });
+  }
+
+  // =========================================================================
   // SETTINGS VIEW
   // =========================================================================
   function renderSettings() {
@@ -1153,14 +1209,15 @@
     var bufMode = Storage.getBufferMode();
     var picMode = Storage.getPictureMode();
     var aspMode = Storage.getAspectMode();
+    var prof = Storage.getActiveProfile();
 
     $('view-container').innerHTML =
       '<div class="page-header"><div><h1 class="page-title">Configurações</h1>' +
-      '<div class="page-sub">Preferências do player (imagem, tela, buffer) e conta Xtream Codes</div></div></div>' +
+      '<div class="page-sub">Perfil ativo: <strong>' + esc(prof ? prof.name : '—') + '</strong> • Preferências do player e conta Xtream</div></div></div>' +
       '<div class="settings-grid">' +
         '<div class="settings-card">' +
           '<h3>Reprodução &amp; Imagem</h3>' +
-          '<p>Padrões aplicados automaticamente ao player (também acessíveis em <strong>&#9881; Opções</strong> durante o vídeo):</p>' +
+          '<p>Padrões aplicados ao player (também em <strong>&#9881; Opções</strong> durante o vídeo):</p>' +
           '<div style="font-size:14px;font-weight:700;margin-top:6px;">Buffer (Ao Vivo / HLS)</div>' +
           '<div class="buffer-options">' +
             '<button class="btn focusable' + (bufMode === 'low' ? ' btn-primary' : '') + '" data-buf="low">&#9889; Rápido</button>' +
@@ -1187,53 +1244,35 @@
           '<div class="kv-row"><span>Status</span><span>' + esc(u.status || '—') + '</span></div>' +
           '<div class="kv-row"><span>Validade</span><span>' + esc(exp) + '</span></div>' +
           '<div class="kv-row"><span>Conexões</span><span>' + esc((u.active_cons || 0) + ' / ' + (u.max_connections || '—')) + '</span></div>' +
-          '<div class="kv-row"><span>Sync OpenWrt</span><span style="color:var(--ok);">Ativo</span></div>' +
+          '<div class="kv-row"><span>Sync Perfis OpenWrt</span><span style="color:var(--ok);">Ativo</span></div>' +
         '</div>' +
         '<div class="settings-card">' +
-          '<h3>Painel Celular / PC (LAN)</h3>' +
-          '<p>Gerencie sua conta Xtream Codes e adicione streamers da Twitch/Kick pelo celular:</p>' +
+          '<h3>Perfis &amp; Painel Celular (LAN)</h3>' +
+          '<p>Gerencie sua conta Xtream Codes, perfis e streamers pelo celular:</p>' +
           '<div class="setup-url-box">' + esc(getSetupUrl()) + '</div>' +
           '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">' +
-            '<button id="btn-cfg-reload" class="btn btn-primary focusable">Recarregar Tudo</button>' +
-            '<button id="btn-cfg-clear-hist" class="btn btn-danger focusable">Limpar Histórico</button>' +
+            '<button id="btn-switch-profile" class="btn btn-primary focusable">Trocar Perfil</button>' +
+            '<button id="btn-cfg-reload" class="btn focusable">Recarregar Catálogo</button>' +
+            '<button id="btn-cfg-clear-hist" class="btn btn-danger focusable">Limpar Histórico do Perfil</button>' +
           '</div>' +
         '</div>' +
       '</div>';
 
     var bBtns = $('view-container').querySelectorAll('[data-buf]');
     for (var b = 0; b < bBtns.length; b++) {
-      bBtns[b].onclick = function () {
-        Storage.setBufferMode(this.getAttribute('data-buf'));
-        showToast('Buffer salvo!');
-        renderSettings();
-      };
+      bBtns[b].onclick = function () { Storage.setBufferMode(this.getAttribute('data-buf')); showToast('Buffer salvo!'); renderSettings(); };
     }
     var aBtns = $('view-container').querySelectorAll('[data-asp]');
     for (var a = 0; a < aBtns.length; a++) {
-      aBtns[a].onclick = function () {
-        Storage.setAspectMode(this.getAttribute('data-asp'));
-        showToast('Proporção de tela salva!');
-        renderSettings();
-      };
+      aBtns[a].onclick = function () { Storage.setAspectMode(this.getAttribute('data-asp')); showToast('Proporção salva!'); renderSettings(); };
     }
     var pBtns = $('view-container').querySelectorAll('[data-pic]');
     for (var p = 0; p < pBtns.length; p++) {
-      pBtns[p].onclick = function () {
-        Storage.setPictureMode(this.getAttribute('data-pic'));
-        showToast('Modo de imagem salvo!');
-        renderSettings();
-      };
+      pBtns[p].onclick = function () { Storage.setPictureMode(this.getAttribute('data-pic')); showToast('Modo de imagem salvo!'); renderSettings(); };
     }
-
-    $('btn-cfg-reload').onclick = function () {
-      Xtream.clearCache();
-      showToast('Recarregando configuração do roteador...');
-      boot();
-    };
-    $('btn-cfg-clear-hist').onclick = function () {
-      Storage.clearHistory();
-      showToast('Histórico de Continuar Assistindo limpo.');
-    };
+    $('btn-switch-profile').onclick = function () { showProfileScreen(false); };
+    $('btn-cfg-reload').onclick = function () { Xtream.clearCache(); showToast('Recarregando...'); boot(); };
+    $('btn-cfg-clear-hist').onclick = function () { Storage.clearHistory(); showToast('Histórico deste perfil limpo.'); };
     Remote.focusFirst('.focusable', $('view-container'));
   }
 
@@ -1246,38 +1285,21 @@
       renderNotConfigured();
       return;
     }
-    if (view === 'home') renderHome();
+    if (view === 'ondemand') renderOnDemand();
     else if (view === 'live') renderLiveTv();
-    else if (view === 'vod') renderVod();
-    else if (view === 'series') renderSeries();
     else if (view === 'streaming') renderStreaming();
     else if (view === 'search') renderSearch();
     else if (view === 'settings') renderSettings();
   }
 
   function boot() {
-    renderLoading('Conectando ao roteador OpenWrt...');
     Promise.all([Xtream.loadConfigFromRouter(), Storage.syncFromRouter()]).then(function (res) {
       var cfg = res[0];
-      if (!cfg) {
-        renderNotConfigured();
-        return;
+      if (cfg) {
+        Xtream.authenticate().then(function (info) { state.accountInfo = info; }).catch(function () {});
       }
-      renderLoading('Validando conta Xtream Codes...');
-      return Xtream.authenticate().then(function (info) {
-        state.accountInfo = info;
-        navigateTo('home');
-      }).catch(function (err) {
-        $('view-container').innerHTML =
-          '<div class="empty-state">' +
-            '<h2>Falha ao autenticar no Xtream Codes</h2>' +
-            '<p>' + esc(err.message) + '</p>' +
-            '<p>Verifique as credenciais em <strong>' + esc(getSetupUrl()) + '</strong>.</p>' +
-            '<button id="btn-retry-boot" class="btn btn-primary focusable">Tentar Novamente</button>' +
-          '</div>';
-        $('btn-retry-boot').onclick = function () { boot(); };
-        Remote.focus($('btn-retry-boot'));
-      });
+      // Always start at Profile Selector Screen (or Create First Profile if none)
+      showProfileScreen(false);
     });
   }
 
@@ -1285,42 +1307,43 @@
     updateClock();
     setInterval(updateClock, 15000);
 
-    // Sidebar clicks
-    var navItems = document.querySelectorAll('.nav-item');
+    var navItems = document.querySelectorAll('[data-nav]');
     for (var i = 0; i < navItems.length; i++) {
-      navItems[i].onclick = function () {
-        navigateTo(this.getAttribute('data-nav'));
-      };
+      navItems[i].onclick = function () { navigateTo(this.getAttribute('data-nav')); };
     }
 
-    // Back key handling outside player
+    $('topbar-profile-btn').onclick = function () { showProfileScreen(false); };
+
     Remote.onKey(function (action) {
       if (action !== 'back') return false;
       if (Player.isOpen()) return false;
+      if (!$('profile-screen').classList.contains('hidden')) {
+        if (Storage.getActiveProfile()) {
+          $('profile-screen').classList.add('hidden');
+          $('app').classList.remove('hidden');
+          Remote.focusFirst('.tab-item.active');
+          return true;
+        }
+        return false;
+      }
       if (state.detailStack) {
         navigateTo(state.view);
         return true;
       }
       var cur = Remote.getCurrent();
-      if (cur && cur.getAttribute('data-zone') !== 'sidebar') {
-        Remote.focusFirst('.nav-item.active') || Remote.focusFirst('.nav-item');
+      if (cur && cur.getAttribute('data-zone') !== 'topbar') {
+        Remote.focusFirst('.tab-item.active') || Remote.focusFirst('.tab-item');
         return true;
       }
       return false;
     });
 
-    // Player hooks
     Player.init({
       onClose: function () {
-        if (state.detailStack && state.detailStack.type === 'series') {
-          renderSeriesDetailScreen();
-        } else if (state.detailStack && state.detailStack.type === 'vod') {
-          openVodDetail(state.detailStack.item);
-        } else if (state.view === 'home') {
-          renderHome();
-        } else {
-          Remote.focusFirst('.focusable', $('view-container'));
-        }
+        if (state.detailStack && state.detailStack.type === 'series') renderSeriesDetailScreen();
+        else if (state.detailStack && state.detailStack.type === 'vod') openVodDetail(state.detailStack.item);
+        else if (state.view === 'ondemand') renderOnDemand();
+        else Remote.focusFirst('.focusable', $('view-container'));
       },
       onZap: function (delta) {
         if (!state.liveFiltered.length) return;
@@ -1334,21 +1357,15 @@
         showToast('Reproduzindo T' + nextEp.season + 'E' + nextEp.episode_num + (nextEp.abs_num ? (' (Ep. #' + nextEp.abs_num + ')') : ''));
         playSeriesEpisode(series, nextEp, 0, all);
       },
-      onFavChange: function (added) {
-        showToast(added ? 'Adicionado aos Favoritos' : 'Removido dos Favoritos');
-      },
+      onFavChange: function (added) { showToast(added ? 'Adicionado aos Favoritos' : 'Removido dos Favoritos'); },
       onSelectChannel: function (ch, list, idx) {
         state.liveFiltered = list;
         state.liveSelectedIdx = idx;
         showToast('Canal: ' + ch.name);
         playLiveChannel(ch);
       },
-      getChannels: function () {
-        return state.liveFiltered;
-      },
-      onNotify: function (msg) {
-        showToast(msg);
-      }
+      getChannels: function () { return state.liveFiltered; },
+      onNotify: function (msg) { showToast(msg); }
     });
 
     boot();

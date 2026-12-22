@@ -98,17 +98,55 @@
     });
   };
 
-  // --- Streamers (Twitch & Kick) synced in /cgi-bin/state ---
+  // --- Profiles & Streamers (v2 state synced in /cgi-bin/state) ---
+  var stProfile = document.getElementById('st-profile');
+  var stNewProf = document.getElementById('st-new-prof');
+  var stAddProf = document.getElementById('st-add-prof');
   var stPlatform = document.getElementById('st-platform');
   var stChannel = document.getElementById('st-channel');
   var stAdd = document.getElementById('st-add');
   var stList = document.getElementById('st-list');
-  var routerState = {};
+  var routerState = { version: 2, profiles: [], profileData: {} };
+  var COLORS = ['#3b82f6', '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b', '#ec4899'];
+
+  function ensureV2State(d) {
+    if (!d || typeof d !== 'object') return { version: 2, profiles: [], profileData: {} };
+    if (d.version === 2) {
+      if (!Array.isArray(d.profiles)) d.profiles = [];
+      if (!d.profileData || typeof d.profileData !== 'object') d.profileData = {};
+      return d;
+    }
+    return { version: 2, profiles: [], profileData: {}, pendingLegacy: d };
+  }
+
+  function getSelectedProfileId() {
+    return stProfile ? stProfile.value : '';
+  }
+
+  function renderProfileSelect() {
+    if (!stProfile) return;
+    var cur = stProfile.value;
+    var list = routerState.profiles || [];
+    if (!list.length) {
+      stProfile.innerHTML = '<option value="">Crie um perfil primeiro...</option>';
+      return;
+    }
+    stProfile.innerHTML = list.map(function (p) {
+      return '<option value="' + p.id + '">' + String(p.name || '').replace(/</g, '&lt;') + '</option>';
+    }).join('');
+    if (cur && list.some(function (p) { return p.id === cur; })) stProfile.value = cur;
+  }
 
   function renderStreamers() {
-    var list = Array.isArray(routerState.streamers) ? routerState.streamers : [];
+    var pid = getSelectedProfileId();
+    if (!pid) {
+      stList.innerHTML = '<div style="font-size:13px;color:var(--muted);">Crie um perfil acima para adicionar streamers.</div>';
+      return;
+    }
+    var bucket = routerState.profileData[pid] || {};
+    var list = Array.isArray(bucket.streamers) ? bucket.streamers : [];
     if (!list.length) {
-      stList.innerHTML = '<div style="font-size:13px;color:var(--muted);">Nenhum streamer adicionado ainda.</div>';
+      stList.innerHTML = '<div style="font-size:13px;color:var(--muted);">Nenhum streamer adicionado neste perfil.</div>';
       return;
     }
     stList.innerHTML = list.map(function (s, idx) {
@@ -123,41 +161,61 @@
     for (var i = 0; i < rms.length; i++) {
       rms[i].onclick = function () {
         var idx = Number(this.getAttribute('data-rm'));
-        routerState.streamers.splice(idx, 1);
-        saveStreamers();
+        bucket.streamers.splice(idx, 1);
+        saveRouterState();
       };
     }
   }
 
-  function saveStreamers() {
+  function saveRouterState() {
+    routerState.updatedAt = Date.now();
     fetch('/cgi-bin/state', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(routerState)
-    }).then(function () { renderStreamers(); }).catch(function () {});
+    }).then(function () { renderProfileSelect(); renderStreamers(); }).catch(function () {});
   }
 
   function loadStreamers() {
     fetch('/cgi-bin/state', { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : {}; })
       .then(function (d) {
-        routerState = (d && typeof d === 'object') ? d : {};
-        if (!Array.isArray(routerState.streamers)) routerState.streamers = [];
+        routerState = ensureV2State(d);
+        renderProfileSelect();
         renderStreamers();
       })
       .catch(function () {});
   }
 
+  if (stProfile) stProfile.onchange = renderStreamers;
+
+  if (stAddProf) {
+    stAddProf.onclick = function () {
+      var name = (stNewProf.value || '').trim().slice(0, 24);
+      if (!name) return;
+      var id = 'p_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+      routerState.profiles.push({ id: id, name: name, color: COLORS[routerState.profiles.length % COLORS.length], createdAt: Date.now() });
+      routerState.profileData[id] = { favChannels: {}, favVod: {}, favSeries: {}, continueWatching: [], episodeProgress: {}, streamers: [] };
+      stNewProf.value = '';
+      renderProfileSelect();
+      stProfile.value = id;
+      saveRouterState();
+    };
+  }
+
   if (stAdd) {
     stAdd.onclick = function () {
+      var pid = getSelectedProfileId();
+      if (!pid) { showStatus('err', 'Crie ou selecione um perfil primeiro.'); return; }
       var ch = (stChannel.value || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
       if (!ch) return;
       var plat = stPlatform.value === 'kick' ? 'kick' : 'twitch';
-      if (!Array.isArray(routerState.streamers)) routerState.streamers = [];
-      if (!routerState.streamers.some(function (s) { return s.platform === plat && s.channel === ch; })) {
-        routerState.streamers.unshift({ platform: plat, channel: ch, label: ch, addedAt: Date.now() });
+      if (!routerState.profileData[pid]) routerState.profileData[pid] = { favChannels: {}, favVod: {}, favSeries: {}, continueWatching: [], episodeProgress: {}, streamers: [] };
+      var list = routerState.profileData[pid].streamers;
+      if (!list.some(function (s) { return s.platform === plat && s.channel === ch; })) {
+        list.unshift({ platform: plat, channel: ch, label: ch, addedAt: Date.now() });
         stChannel.value = '';
-        saveStreamers();
+        saveRouterState();
       }
     };
   }
