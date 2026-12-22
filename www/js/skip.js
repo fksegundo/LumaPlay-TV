@@ -269,7 +269,7 @@
 
       return resolveExternalIds(seriesName, existingImdb).then(function (ids) {
         var queries = [];
-        if (ids.imdbId) queries.push(fetchIntroDb(ids.imdbId, season, episodeNum));
+        // 1. For animes (malId present), prioritize AniSkip using absolute episode number (immune to IPTV season splits)
         if (ids.malId) {
           queries.push(
             fetchAniSkip(ids.malId, absNum || episodeNum).then(function (segs) {
@@ -278,6 +278,8 @@
             })
           );
         }
+        // 2. IntroDB (primary for Western TV shows, fallback for animes)
+        if (ids.imdbId) queries.push(fetchIntroDb(ids.imdbId, season, episodeNum));
         if (!queries.length) return [];
         return Promise.all(queries).then(function (results) {
           var merged = [];
