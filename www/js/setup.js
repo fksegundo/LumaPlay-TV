@@ -98,10 +98,16 @@
     });
   };
 
-  // --- Profiles & Streamers (v2 state synced in /cgi-bin/state) ---
+  // --- Profiles, Streamers & Kids Allowlist (v2 state synced in /cgi-bin/state) ---
   var stProfile = document.getElementById('st-profile');
   var stNewProf = document.getElementById('st-new-prof');
+  var stNewKids = document.getElementById('st-new-kids');
   var stAddProf = document.getElementById('st-add-prof');
+  var stStreamersBox = document.getElementById('st-streamers-box');
+  var stKidsBox = document.getElementById('st-kids-box');
+  var kidsAddInput = document.getElementById('kids-add-input');
+  var kidsAddBtn = document.getElementById('kids-add-btn');
+  var kidsChips = document.getElementById('kids-chips');
   var stPlatform = document.getElementById('st-platform');
   var stChannel = document.getElementById('st-channel');
   var stAdd = document.getElementById('st-add');
@@ -119,8 +125,9 @@
     return { version: 2, profiles: [], profileData: {}, pendingLegacy: d };
   }
 
-  function getSelectedProfileId() {
-    return stProfile ? stProfile.value : '';
+  function getSelectedProfile() {
+    var pid = stProfile ? stProfile.value : '';
+    return (routerState.profiles || []).find(function (p) { return p.id === pid; }) || null;
   }
 
   function renderProfileSelect() {
@@ -132,18 +139,49 @@
       return;
     }
     stProfile.innerHTML = list.map(function (p) {
-      return '<option value="' + p.id + '">' + String(p.name || '').replace(/</g, '&lt;') + '</option>';
+      return '<option value="' + p.id + '">' + String(p.name || '').replace(/</g, '&lt;') + (p.isKids ? ' (Infantil)' : '') + '</option>';
     }).join('');
     if (cur && list.some(function (p) { return p.id === cur; })) stProfile.value = cur;
   }
 
+  function renderKidsAllowlist(prof) {
+    var list = Array.isArray(prof.kidsAllowlist) && prof.kidsAllowlist.length
+      ? prof.kidsAllowlist
+      : (window.VSKids ? window.VSKids.DEFAULT_ALLOWLIST.slice() : []);
+    prof.kidsAllowlist = list;
+    kidsChips.innerHTML = list.map(function (term, idx) {
+      return '<span style="display:inline-flex;align-items:center;gap:6px;background:#1c2433;border:1px solid var(--border);border-radius:999px;padding:4px 10px;font-size:12px;">' +
+        '<span>' + String(term).replace(/</g, '&lt;') + '</span>' +
+        '<button type="button" data-rm-kid="' + idx + '" style="flex:0 0 auto;border:0;background:transparent;color:#fca5a5;padding:0 2px;font-size:13px;cursor:pointer;">&#10005;</button>' +
+      '</span>';
+    }).join('');
+    var rms = kidsChips.querySelectorAll('[data-rm-kid]');
+    for (var i = 0; i < rms.length; i++) {
+      rms[i].onclick = function () {
+        prof.kidsAllowlist.splice(Number(this.getAttribute('data-rm-kid')), 1);
+        saveRouterState();
+      };
+    }
+  }
+
   function renderStreamers() {
-    var pid = getSelectedProfileId();
-    if (!pid) {
-      stList.innerHTML = '<div style="font-size:13px;color:var(--muted);">Crie um perfil acima para adicionar streamers.</div>';
+    var prof = getSelectedProfile();
+    if (!prof) {
+      if (stStreamersBox) stStreamersBox.style.display = 'block';
+      if (stKidsBox) stKidsBox.style.display = 'none';
+      stList.innerHTML = '<div style="font-size:13px;color:var(--muted);">Crie um perfil acima para gerenciar.</div>';
       return;
     }
-    var bucket = routerState.profileData[pid] || {};
+    if (prof.isKids) {
+      if (stStreamersBox) stStreamersBox.style.display = 'none';
+      if (stKidsBox) stKidsBox.style.display = 'block';
+      renderKidsAllowlist(prof);
+      return;
+    }
+    if (stStreamersBox) stStreamersBox.style.display = 'block';
+    if (stKidsBox) stKidsBox.style.display = 'none';
+
+    var bucket = routerState.profileData[prof.id] || {};
     var list = Array.isArray(bucket.streamers) ? bucket.streamers : [];
     if (!list.length) {
       stList.innerHTML = '<div style="font-size:13px;color:var(--muted);">Nenhum streamer adicionado neste perfil.</div>';
@@ -193,25 +231,49 @@
     stAddProf.onclick = function () {
       var name = (stNewProf.value || '').trim().slice(0, 24);
       if (!name) return;
+      var isKids = Boolean(stNewKids && stNewKids.checked);
       var id = 'p_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
-      routerState.profiles.push({ id: id, name: name, color: COLORS[routerState.profiles.length % COLORS.length], createdAt: Date.now() });
+      routerState.profiles.push({
+        id: id,
+        name: name,
+        color: isKids ? '#f59e0b' : COLORS[routerState.profiles.length % COLORS.length],
+        isKids: isKids,
+        kidsAllowlist: isKids && window.VSKids ? window.VSKids.DEFAULT_ALLOWLIST.slice() : null,
+        createdAt: Date.now()
+      });
       routerState.profileData[id] = { favChannels: {}, favVod: {}, favSeries: {}, continueWatching: [], episodeProgress: {}, streamers: [] };
       stNewProf.value = '';
+      if (stNewKids) stNewKids.checked = false;
       renderProfileSelect();
       stProfile.value = id;
       saveRouterState();
     };
   }
 
+  if (kidsAddBtn) {
+    kidsAddBtn.onclick = function () {
+      var prof = getSelectedProfile();
+      if (!prof || !prof.isKids) return;
+      var term = (kidsAddInput.value || '').trim().toLowerCase();
+      if (!term) return;
+      if (!Array.isArray(prof.kidsAllowlist)) prof.kidsAllowlist = [];
+      if (prof.kidsAllowlist.indexOf(term) === -1) {
+        prof.kidsAllowlist.unshift(term);
+        kidsAddInput.value = '';
+        saveRouterState();
+      }
+    };
+  }
+
   if (stAdd) {
     stAdd.onclick = function () {
-      var pid = getSelectedProfileId();
-      if (!pid) { showStatus('err', 'Crie ou selecione um perfil primeiro.'); return; }
+      var prof = getSelectedProfile();
+      if (!prof) { showStatus('err', 'Crie ou selecione um perfil primeiro.'); return; }
       var ch = (stChannel.value || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
       if (!ch) return;
       var plat = stPlatform.value === 'kick' ? 'kick' : 'twitch';
-      if (!routerState.profileData[pid]) routerState.profileData[pid] = { favChannels: {}, favVod: {}, favSeries: {}, continueWatching: [], episodeProgress: {}, streamers: [] };
-      var list = routerState.profileData[pid].streamers;
+      if (!routerState.profileData[prof.id]) routerState.profileData[prof.id] = { favChannels: {}, favVod: {}, favSeries: {}, continueWatching: [], episodeProgress: {}, streamers: [] };
+      var list = routerState.profileData[prof.id].streamers;
       if (!list.some(function (s) { return s.platform === plat && s.channel === ch; })) {
         list.unshift({ platform: plat, channel: ch, label: ch, addedAt: Date.now() });
         stChannel.value = '';

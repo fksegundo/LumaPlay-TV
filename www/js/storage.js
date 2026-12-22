@@ -221,7 +221,7 @@
       activeProfileId = null;
     },
 
-    createProfile: function (name, color) {
+    createProfile: function (name, color, isKids) {
       var clean = String(name || '').trim().slice(0, 24);
       if (!clean) return null;
       var st = loadState();
@@ -229,13 +229,15 @@
       var prof = {
         id: id,
         name: clean,
-        color: color || AVATAR_COLORS[st.profiles.length % AVATAR_COLORS.length],
+        color: color || (isKids ? '#f59e0b' : AVATAR_COLORS[st.profiles.length % AVATAR_COLORS.length]),
+        isKids: Boolean(isKids),
+        kidsAllowlist: isKids && global.VSKids ? global.VSKids.DEFAULT_ALLOWLIST.slice() : null,
         createdAt: Date.now()
       };
       st.profiles.push(prof);
 
-      // Migrate any legacy v1 data into the very first profile created
-      if (st.profiles.length === 1 && st.pendingLegacy) {
+      // Migrate any legacy v1 data into the very first non-kids profile created
+      if (!isKids && st.pendingLegacy) {
         st.profileData[id] = Object.assign(emptyProfileData(), st.pendingLegacy);
         st.pendingLegacy = null;
       } else {
@@ -243,6 +245,15 @@
       }
       saveState(st);
       return prof;
+    },
+
+    updateKidsAllowlist: function (profileId, list) {
+      var st = loadState();
+      var prof = st.profiles.find(function (p) { return p.id === profileId; });
+      if (!prof) return false;
+      prof.kidsAllowlist = Array.isArray(list) ? list : [];
+      saveState(st);
+      return true;
     },
 
     deleteProfile: function (id) {

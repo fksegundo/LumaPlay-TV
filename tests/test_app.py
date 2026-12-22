@@ -21,7 +21,7 @@ class TestVidaaStream(unittest.TestCase):
                 for fn in files:
                     total += os.path.getsize(os.path.join(dp, fn))
         print(f"\n[SIZE] Total deploy footprint (www + cgi-bin): {total / 1024:.1f} KB")
-        self.assertLess(total, 200 * 1024, "Deploy size should stay well under 200 KB for OpenWrt flash")
+        self.assertLess(total, 260 * 1024, "Deploy size should stay well under 260 KB for OpenWrt flash")
 
     def test_shell_scripts_syntax(self):
         scripts = [

@@ -3,6 +3,7 @@
 
   var Storage = global.VSStorage;
   var Xtream = global.VSXtream;
+  var Kids = global.VSKids;
   var Remote = global.VSRemote;
   var Player = global.VSPlayer;
 
@@ -86,7 +87,14 @@
       av.textContent = (prof.name || 'P').charAt(0).toUpperCase();
       av.style.background = prof.color || '#3b82f6';
     }
-    if (nm) nm.textContent = prof.name;
+    if (nm) {
+      nm.innerHTML = esc(prof.name) + (prof.isKids ? ' <span class="kids-badge" style="margin-left:6px;">KIDS</span>' : '');
+    }
+    // Hide Live Streaming & Settings in Kids profile
+    var strTab = document.querySelector('[data-nav="streaming"]');
+    var setTab = document.querySelector('[data-nav="settings"]');
+    if (strTab) strTab.classList.toggle('hidden', Boolean(prof.isKids));
+    if (setTab) setTab.classList.toggle('hidden', Boolean(prof.isKids));
   }
 
   function renderLoading(text) {
@@ -122,6 +130,7 @@
     if (forceCreateForm || !profiles.length) {
       var isFirst = !profiles.length;
       var selectedColor = Storage.AVATAR_COLORS[profiles.length % Storage.AVATAR_COLORS.length];
+      var isKidsMode = false;
 
       var swatches = Storage.AVATAR_COLORS.map(function (c) {
         return '<button type="button" class="color-swatch focusable' + (c === selectedColor ? ' selected' : '') + '" data-color="' + c + '" style="background:' + c + ';"></button>';
@@ -131,10 +140,15 @@
         '<h1 class="profile-heading">' + (isFirst ? 'Crie seu primeiro perfil' : 'Novo Perfil') + '</h1>' +
         '<p class="profile-sub">' + (isFirst
           ? 'Cada perfil guarda seus próprios favoritos, Continuar Assistindo e canais de Live Streaming.'
-          : 'Escolha um nome e uma cor para o avatar do novo perfil.') + '</p>' +
+          : 'Escolha um nome, tipo de perfil (Adulto ou Infantil com allowlist) e cor do avatar.') + '</p>' +
         '<div class="profile-form-box">' +
           '<label style="font-size:15px;font-weight:700;color:var(--muted);">Nome do Perfil</label>' +
-          '<input id="new-profile-name" class="search-input focusable" type="text" placeholder="Ex: Filons, Maria, Sala..." maxlength="24">' +
+          '<input id="new-profile-name" class="search-input focusable" type="text" placeholder="Ex: Filons, Kids, Maria..." maxlength="24">' +
+          '<label style="font-size:15px;font-weight:700;color:var(--muted);">Tipo de Perfil</label>' +
+          '<div style="display:flex;gap:10px;">' +
+            '<button type="button" id="btn-type-adult" class="btn btn-primary focusable" style="flex:1;">Adulto (Completo)</button>' +
+            '<button type="button" id="btn-type-kids" class="btn focusable" style="flex:1;">&#9733; Infantil (Allowlist)</button>' +
+          '</div>' +
           '<label style="font-size:15px;font-weight:700;color:var(--muted);">Cor do Avatar</label>' +
           '<div class="color-swatches" id="color-swatches">' + swatches + '</div>' +
           '<div style="display:flex;gap:12px;margin-top:8px;">' +
@@ -142,6 +156,17 @@
             (!isFirst ? '<button id="btn-cancel-profile" class="btn focusable">Cancelar</button>' : '') +
           '</div>' +
         '</div>';
+
+      $('btn-type-adult').onclick = function () {
+        isKidsMode = false;
+        $('btn-type-adult').classList.add('btn-primary');
+        $('btn-type-kids').classList.remove('btn-primary');
+      };
+      $('btn-type-kids').onclick = function () {
+        isKidsMode = true;
+        $('btn-type-kids').classList.add('btn-primary');
+        $('btn-type-adult').classList.remove('btn-primary');
+      };
 
       var swBtns = $('color-swatches').querySelectorAll('[data-color]');
       for (var i = 0; i < swBtns.length; i++) {
@@ -159,7 +184,7 @@
           Remote.focus($('new-profile-name'));
           return;
         }
-        var created = Storage.createProfile(name, selectedColor);
+        var created = Storage.createProfile(name, selectedColor, isKidsMode);
         if (created) enterProfile(created.id);
       }
 
@@ -177,6 +202,7 @@
       return '<button class="profile-card focusable" data-pick-profile="' + esc(p.id) + '">' +
         '<div class="profile-avatar" style="background:' + esc(p.color || '#3b82f6') + ';">' + esc(initial) + '</div>' +
         '<div class="profile-card-name">' + esc(p.name) + '</div>' +
+        (p.isKids ? '<span class="kids-badge">KIDS</span>' : '') +
         (state.profileManageMode ? '<span style="font-size:13px;color:#fca5a5;font-weight:700;">&#10005; Remover</span>' : '') +
       '</button>';
     }).join('');
@@ -289,8 +315,9 @@
       needVod ? Xtream.getVodCategories().catch(function () { return []; }) : Promise.resolve([]),
       needSer ? Xtream.getSeriesCategories().catch(function () { return []; }) : Promise.resolve([])
     ]).then(function (res) {
-      var vods = res[0];
-      var series = res[1];
+      var activeProf = Storage.getActiveProfile();
+      var vods = Kids ? Kids.filterTitles(res[0], activeProf) : res[0];
+      var series = Kids ? Kids.filterTitles(res[1], activeProf) : res[1];
       var vodCats = res[2];
       var serCats = res[3];
 
@@ -474,8 +501,14 @@
     var pList = isVod ? Xtream.getVodStreams() : Xtream.getSeriesList();
 
     Promise.all([pCats, pList]).then(function (res) {
+      var activeProf = Storage.getActiveProfile();
+      var allItems = Kids ? Kids.filterTitles(res[1], activeProf) : res[1];
       var cats = res[0];
-      var allItems = res[1];
+      if (activeProf && activeProf.isKids) {
+        var usedCatIds = {};
+        allItems.forEach(function (x) { usedCatIds[String(x.category_id)] = true; });
+        cats = cats.filter(function (c) { return usedCatIds[String(c.category_id)]; });
+      }
       var curCat = isVod ? state.vodCatId : state.seriesCatId;
       var curSort = isVod ? state.vodSort : state.seriesSort;
       var curFilter = isVod ? state.vodFilter : state.seriesFilter;
@@ -590,9 +623,15 @@
     renderLoading('Carregando canais ao vivo...');
 
     Promise.all([Xtream.getLiveCategories(), Xtream.getLiveStreams()]).then(function (res) {
+      var activeProf = Storage.getActiveProfile();
+      var streams = Kids ? Kids.filterChannels(res[1], activeProf) : res[1];
       var cats = res[0];
-      var streams = res[1];
-      var favs = Storage.getFavChannels();
+      if (activeProf && activeProf.isKids) {
+        var usedLiveCats = {};
+        streams.forEach(function (s) { usedLiveCats[String(s.category_id)] = true; });
+        cats = cats.filter(function (c) { return usedLiveCats[String(c.category_id)]; });
+      }
+      var favs = Kids ? Kids.filterChannels(Storage.getFavChannels(), activeProf) : Storage.getFavChannels();
 
       if (state.liveCatId === 'FAV' && !favs.length && cats.length) state.liveCatId = 'ALL';
 
@@ -1146,9 +1185,13 @@
       Xtream.getVodStreams().catch(function () { return []; }),
       Xtream.getSeriesList().catch(function () { return []; })
     ]).then(function (res) {
-      var liveHits = res[0].filter(function (x) { return (x.name || '').toLowerCase().indexOf(q) !== -1; }).slice(0, 20);
-      var vodHits = res[1].filter(function (x) { return (x.name || '').toLowerCase().indexOf(q) !== -1; }).slice(0, 20);
-      var serHits = res[2].filter(function (x) { return (x.name || '').toLowerCase().indexOf(q) !== -1; }).slice(0, 20);
+      var activeProf = Storage.getActiveProfile();
+      var livePool = Kids ? Kids.filterChannels(res[0], activeProf) : res[0];
+      var vodPool = Kids ? Kids.filterTitles(res[1], activeProf) : res[1];
+      var serPool = Kids ? Kids.filterTitles(res[2], activeProf) : res[2];
+      var liveHits = livePool.filter(function (x) { return (x.name || '').toLowerCase().indexOf(q) !== -1; }).slice(0, 20);
+      var vodHits = vodPool.filter(function (x) { return (x.name || '').toLowerCase().indexOf(q) !== -1; }).slice(0, 20);
+      var serHits = serPool.filter(function (x) { return (x.name || '').toLowerCase().indexOf(q) !== -1; }).slice(0, 20);
 
       if (!liveHits.length && !vodHits.length && !serHits.length) {
         box.innerHTML = '<p style="color:var(--muted);">Nenhum resultado encontrado para "' + esc(state.searchQuery) + '".</p>';
