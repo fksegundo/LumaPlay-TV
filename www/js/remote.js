@@ -32,6 +32,8 @@
     }
     var profScreen = document.getElementById('profile-screen');
     if (profScreen && !profScreen.classList.contains('hidden')) return profScreen;
+    var ctxModal = document.getElementById('context-modal');
+    if (ctxModal && !ctxModal.classList.contains('hidden')) return ctxModal;
     return document.getElementById('app') || document.body;
   }
 
@@ -149,9 +151,27 @@
     return null;
   }
 
+  var okHoldTimer = null;
+  var okLongFired = false;
+
   document.addEventListener('keydown', function (e) {
     var action = mapKey(e);
     if (!action) return;
+
+    // Long-press detection on OK / Enter for elements with data-longpress="1"
+    if (action === 'ok' && currentEl && isVisible(currentEl) && currentEl.getAttribute('data-longpress') === '1') {
+      e.preventDefault();
+      if (!okHoldTimer && !okLongFired) {
+        okHoldTimer = setTimeout(function () {
+          okHoldTimer = null;
+          okLongFired = true;
+          if (currentEl && isVisible(currentEl)) {
+            currentEl.dispatchEvent(new CustomEvent('vs-longpress', { bubbles: true }));
+          }
+        }, 580);
+      }
+      return;
+    }
 
     // Give registered handlers (e.g. Player, App back stack) first chance
     for (var i = keyHandlers.length - 1; i >= 0; i--) {
@@ -170,6 +190,19 @@
         currentEl.click();
       }
     }
+  });
+
+  document.addEventListener('keyup', function (e) {
+    var action = mapKey(e);
+    if (action !== 'ok') return;
+    if (okHoldTimer) {
+      clearTimeout(okHoldTimer);
+      okHoldTimer = null;
+      if (!okLongFired && currentEl && isVisible(currentEl) && currentEl.getAttribute('data-longpress') === '1') {
+        currentEl.click();
+      }
+    }
+    okLongFired = false;
   });
 
   // Mouse/pointer support for desktop testing

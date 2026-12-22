@@ -444,6 +444,13 @@
       return getActiveBucket(st).episodeProgress[String(episodeId)] || null;
     },
 
+    removeFromContinueWatching: function (entryId) {
+      var st = loadState();
+      var b = getActiveBucket(st);
+      b.continueWatching = b.continueWatching.filter(function (x) { return x.entryId !== entryId; });
+      saveState(st);
+    },
+
     clearHistory: function () {
       var st = loadState();
       var b = getActiveBucket(st);

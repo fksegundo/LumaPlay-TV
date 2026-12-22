@@ -1662,6 +1662,61 @@ html, body {
   gap: 10px;
 }
 
+/* Context Action Modal (Long-press menu) */
+.context-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  background: rgba(5, 7, 11, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.context-modal-box {
+  width: 100%;
+  max-width: 440px;
+  background: rgba(18, 23, 34, 0.98);
+  border: 2px solid var(--border);
+  border-radius: 18px;
+  padding: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+}
+
+.context-modal-box h3 {
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.context-modal-sub {
+  font-size: 14px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.context-modal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.context-modal-actions .btn {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 13px 18px;
+}
+
+.rail-hint {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-left: 8px;
+}
+
 /* Toast */
 .toast {
   position: fixed;

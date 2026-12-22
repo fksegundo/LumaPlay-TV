@@ -382,15 +382,15 @@
         return idx;
       }
 
-      // Rail 1: Continuar Assistindo (16:9 widescreen cards matching mockup)
+      // Rail 1: Continuar Assistindo (16:9 widescreen cards matching mockup; hold OK for menu)
       if (cont.length) {
-        html += '<section class="rail"><div class="rail-title">Continuar Assistindo</div><div class="rail-row">';
+        html += '<section class="rail"><div class="rail-title">Continuar Assistindo <span class="rail-hint">• Segure OK para opções</span></div><div class="rail-row">';
         cont.forEach(function (entry, idx) {
           var pct = entry.duration > 0 ? Math.min(100, Math.round((entry.position / entry.duration) * 100)) : 0;
           var sub = entry.type === 'series'
             ? ('T' + entry.season + 'E' + entry.episodeNum + (entry.absNum ? (' • Ep. #' + entry.absNum) : '') + (entry.completed ? ' • Próx. Ep.' : (' • ' + formatRemaining(entry.position, entry.duration))))
             : formatRemaining(entry.position, entry.duration);
-          html += '<button class="poster-card wide focusable" data-cont-idx="' + idx + '">' +
+          html += '<button class="poster-card wide focusable" data-cont-idx="' + idx + '" data-longpress="1">' +
             '<div class="poster-thumb">' +
               (entry.poster ? '<img src="' + esc(entry.poster) + '" loading="lazy" alt="">' : '<div class="poster-fallback">&#9654;</div>') +
               '<div class="wide-overlay">' +
@@ -448,15 +448,43 @@
 
       var contBtns = $('view-container').querySelectorAll('[data-cont-idx]');
       for (var i = 0; i < contBtns.length; i++) {
-        contBtns[i].onclick = function () {
-          var entry = cont[Number(this.getAttribute('data-cont-idx'))];
-          if (!entry) return;
-          if (entry.type === 'vod') {
-            playVod({ stream_id: entry.id, name: entry.name, stream_icon: entry.poster, container_extension: entry.ext }, entry.position);
-          } else {
-            openSeriesDetail({ series_id: entry.id, name: entry.name, cover: entry.poster }, true);
-          }
-        };
+        (function (btn) {
+          var mouseHold = null;
+          var mouseLong = false;
+          function getEntry() { return cont[Number(btn.getAttribute('data-cont-idx'))]; }
+
+          btn.addEventListener('vs-longpress', function () {
+            var entry = getEntry();
+            if (entry) openContinueContextModal(entry);
+          });
+          btn.addEventListener('contextmenu', function (e) {
+            e.preventDefault();
+            var entry = getEntry();
+            if (entry) openContinueContextModal(entry);
+          });
+          btn.addEventListener('mousedown', function (e) {
+            if (e.button !== 0) return;
+            mouseLong = false;
+            mouseHold = setTimeout(function () {
+              mouseLong = true;
+              var entry = getEntry();
+              if (entry) openContinueContextModal(entry);
+            }, 580);
+          });
+          btn.addEventListener('mouseup', function () { clearTimeout(mouseHold); });
+          btn.addEventListener('mouseleave', function () { clearTimeout(mouseHold); });
+
+          btn.onclick = function () {
+            if (mouseLong) { mouseLong = false; return; }
+            var entry = getEntry();
+            if (!entry) return;
+            if (entry.type === 'vod') {
+              playVod({ stream_id: entry.id, name: entry.name, stream_icon: entry.poster, container_extension: entry.ext }, entry.position);
+            } else {
+              openSeriesDetail({ series_id: entry.id, name: entry.name, cover: entry.poster }, true);
+            }
+          };
+        })(contBtns[i]);
       }
 
       var regBtns = $('view-container').querySelectorAll('[data-reg-idx]');
@@ -475,6 +503,57 @@
     }).catch(function (err) {
       $('view-container').innerHTML = '<div class="empty-state"><h2>Erro ao carregar catálogo</h2><p>' + esc(err.message) + '</p></div>';
     });
+  }
+
+  function closeContextModal() {
+    var modal = $('context-modal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  function openContinueContextModal(entry) {
+    var modal = $('context-modal');
+    if (!modal || !entry) return;
+    $('context-modal-title').textContent = entry.name || 'Opções';
+    $('context-modal-sub').textContent = entry.type === 'series'
+      ? ('T' + entry.season + 'E' + entry.episodeNum + (entry.absNum ? (' • Ep. #' + entry.absNum) : ''))
+      : 'Filme em andamento';
+
+    var actions = $('context-modal-actions');
+    actions.innerHTML =
+      '<button id="ctx-play" class="btn btn-primary focusable">&#9654; Continuar Assistindo</button>' +
+      '<button id="ctx-details" class="btn focusable">&#8505; Ver Detalhes</button>' +
+      '<button id="ctx-remove" class="btn btn-danger focusable">&#10005; Remover de Continuar Assistindo</button>' +
+      '<button id="ctx-cancel" class="btn focusable">Cancelar</button>';
+
+    $('ctx-play').onclick = function () {
+      closeContextModal();
+      if (entry.type === 'vod') {
+        playVod({ stream_id: entry.id, name: entry.name, stream_icon: entry.poster, container_extension: entry.ext }, entry.position);
+      } else {
+        openSeriesDetail({ series_id: entry.id, name: entry.name, cover: entry.poster }, true);
+      }
+    };
+    $('ctx-details').onclick = function () {
+      closeContextModal();
+      if (entry.type === 'vod') {
+        openVodDetail({ stream_id: entry.id, name: entry.name, stream_icon: entry.poster, container_extension: entry.ext });
+      } else {
+        openSeriesDetail({ series_id: entry.id, name: entry.name, cover: entry.poster }, false);
+      }
+    };
+    $('ctx-remove').onclick = function () {
+      closeContextModal();
+      Storage.removeFromContinueWatching(entry.entryId);
+      showToast('Removido de Continuar Assistindo');
+      renderOnDemand();
+    };
+    $('ctx-cancel').onclick = function () {
+      closeContextModal();
+      Remote.focusFirst('.poster-card', $('view-container'));
+    };
+
+    modal.classList.remove('hidden');
+    Remote.focus($('ctx-remove'));
   }
 
   // =========================================================================
@@ -1360,6 +1439,11 @@
     Remote.onKey(function (action) {
       if (action !== 'back') return false;
       if (Player.isOpen()) return false;
+      if (!$('context-modal').classList.contains('hidden')) {
+        closeContextModal();
+        Remote.focusFirst('.poster-card', $('view-container'));
+        return true;
+      }
       if (!$('profile-screen').classList.contains('hidden')) {
         if (Storage.getActiveProfile()) {
           $('profile-screen').classList.add('hidden');
