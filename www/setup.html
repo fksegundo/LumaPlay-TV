@@ -157,6 +157,15 @@
         <span>Usar proxy CORS do OpenWrt para catálogo/EPG (recomendado)</span>
       </label>
 
+      <div class="field" style="margin-top:14px;">
+        <label for="tmdbApiKey">TMDB API Key (opcional — sinopses e títulos de episódios em PT-BR)</label>
+        <input id="tmdbApiKey" type="text" placeholder="Ex: a1b2c3d4... (themoviedb.org)" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="omdbApiKey">OMDb API Key (opcional — nota oficial do IMDb por episódio)</label>
+        <input id="omdbApiKey" type="text" placeholder="Ex: 12ab34cd (omdbapi.com)" autocomplete="off">
+      </div>
+
       <div class="actions">
         <button type="button" id="btn-test">Testar Conexão</button>
         <button type="submit" id="btn-save" class="primary">Salvar para a TV</button>
@@ -208,7 +217,7 @@
     </div>
   </div>
 
-  <script src="js/kids.js?v=8"></script>
-  <script src="js/setup.js?v=8"></script>
+  <script src="js/kids.js?v=14"></script>
+  <script src="js/setup.js?v=14"></script>
 </body>
 </html>

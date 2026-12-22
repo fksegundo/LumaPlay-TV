@@ -6,6 +6,8 @@
   var userEl = document.getElementById('username');
   var passEl = document.getElementById('password');
   var proxyEl = document.getElementById('useProxy');
+  var tmdbEl = document.getElementById('tmdbApiKey');
+  var omdbEl = document.getElementById('omdbApiKey');
   var btnTest = document.getElementById('btn-test');
   var btnSave = document.getElementById('btn-save');
   var statusEl = document.getElementById('status');
@@ -20,7 +22,9 @@
       server: serverEl.value.trim().replace(/\/+$/, ''),
       username: userEl.value.trim(),
       password: passEl.value.trim(),
-      useProxy: proxyEl.checked
+      useProxy: proxyEl.checked,
+      tmdbApiKey: tmdbEl ? tmdbEl.value.trim() : '',
+      omdbApiKey: omdbEl ? omdbEl.value.trim() : ''
     };
   }
 
@@ -33,6 +37,8 @@
         if (cfg.username) userEl.value = cfg.username;
         if (cfg.password) passEl.value = cfg.password;
         if (typeof cfg.useProxy === 'boolean') proxyEl.checked = cfg.useProxy;
+        if (tmdbEl && cfg.tmdbApiKey) tmdbEl.value = cfg.tmdbApiKey;
+        if (omdbEl && cfg.omdbApiKey) omdbEl.value = cfg.omdbApiKey;
       })
       .catch(function () {});
   }

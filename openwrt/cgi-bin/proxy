@@ -40,9 +40,12 @@ urldecode() {
 
 TARGET=$(urldecode "$RAW_TARGET")
 
-# Security validation: only allow http(s) URLs targeting player_api.php (never an open proxy)
+# Security validation: only allow Xtream player_api.php and official metadata/skip APIs (never an open proxy)
 case "$TARGET" in
-  http://*/player_api.php*|https://*/player_api.php*)
+  http://*/player_api.php*|https://*/player_api.php*|\
+  https://api.introdb.app/*|https://api.aniskip.com/*|\
+  https://arm.haglund.dev/*|https://api.tvmaze.com/*|\
+  https://api.themoviedb.org/*|https://www.omdbapi.com/*)
     ;;
   *)
     printf '{"error":"forbidden_target"}\n'

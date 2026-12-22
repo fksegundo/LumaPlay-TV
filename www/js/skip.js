@@ -1,8 +1,10 @@
 (function (global) {
   'use strict';
 
-  var idCache = {}; // normalizedTitle -> { malId, imdbId }
-  var segCache = {}; // key -> [{ type, label, start, end }]
+  var idCache = {};       // normalizedTitle -> { malId, imdbId, tvmazeId, tvmazePlot, tvmazeRating }
+  var segCache = {};      // key -> [{ type, label, start, end }]
+  var metaCache = {};     // key -> { seriesPlot, seriesRating, imdbId, episodes: { epNum -> { title, plot, rating, ratingSource } } }
+  var tmdbIdCache = {};   // normalizedTitle -> tmdbShowId
 
   function cleanTitle(name) {
     return String(name || '')
@@ -13,13 +15,30 @@
       .trim();
   }
 
-  function fetchJsonTimeout(url, ms) {
+  function stripHtml(html) {
+    return String(html || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+  }
+
+  function proxiedUrl(url) {
+    var cfg = global.VSXtream && global.VSXtream.getConfig ? global.VSXtream.getConfig() : null;
+    if (!cfg || cfg.useProxy !== false) {
+      return '/cgi-bin/proxy?target=' + encodeURIComponent(url);
+    }
+    return url;
+  }
+
+  function fetchJsonTimeout(url, ms, useProxy) {
+    var finalUrl = useProxy ? proxiedUrl(url) : url;
     var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, ms || 5000) : null;
-    return fetch(url, ctrl ? { signal: ctrl.signal } : {})
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, ms || 7000) : null;
+    return fetch(finalUrl, ctrl ? { signal: ctrl.signal } : {})
       .then(function (r) {
         if (timer) clearTimeout(timer);
         return r.ok ? r.json() : null;
+      })
+      .then(function (data) {
+        if (data && (data.error === 'upstream_failed' || data.error === 'forbidden_target')) return null;
+        return data;
       })
       .catch(function () {
         if (timer) clearTimeout(timer);
@@ -32,26 +51,36 @@
     var key = clean.toLowerCase();
     if (idCache[key]) return Promise.resolve(idCache[key]);
 
-    var pMal = fetchJsonTimeout('https://api.jikan.moe/v4/anime?q=' + encodeURIComponent(clean) + '&limit=1', 5000)
+    return fetchJsonTimeout('https://api.tvmaze.com/singlesearch/shows?q=' + encodeURIComponent(clean), 6000, true)
       .then(function (d) {
-        if (d && Array.isArray(d.data) && d.data[0] && d.data[0].mal_id) {
-          return d.data[0].mal_id;
-        }
-        return null;
+        var imdbId = existingImdb || (d && d.externals && d.externals.imdb) || null;
+        var tvmazeId = (d && d.id) || null;
+        var tvmazePlot = (d && d.summary) ? stripHtml(d.summary) : '';
+        var tvmazeRating = (d && d.rating && d.rating.average) ? String(d.rating.average) : '';
+
+        // Resolve MyAnimeList ID via fast ARM mapping (imdb -> mal_id)
+        var pMal = imdbId
+          ? fetchJsonTimeout('https://arm.haglund.dev/api/v2/imdb?id=' + encodeURIComponent(imdbId), 5000, true)
+              .then(function (arr) {
+                if (!Array.isArray(arr) || !arr.length) return null;
+                var tvEntry = arr.find(function (x) { return x && x.media === 'TV' && x.myanimelist; }) ||
+                              arr.find(function (x) { return x && x.myanimelist; });
+                return tvEntry ? tvEntry.myanimelist : null;
+              })
+          : Promise.resolve(null);
+
+        return pMal.then(function (malId) {
+          var entry = {
+            malId: malId,
+            imdbId: imdbId,
+            tvmazeId: tvmazeId,
+            tvmazePlot: tvmazePlot,
+            tvmazeRating: tvmazeRating
+          };
+          idCache[key] = entry;
+          return entry;
+        });
       });
-
-    var pImdb = existingImdb
-      ? Promise.resolve(existingImdb)
-      : fetchJsonTimeout('https://api.tvmaze.com/singlesearch/shows?q=' + encodeURIComponent(clean), 5000)
-          .then(function (d) {
-            return (d && d.externals && d.externals.imdb) ? d.externals.imdb : null;
-          });
-
-    return Promise.all([pMal, pImdb]).then(function (res) {
-      var entry = { malId: res[0], imdbId: res[1] };
-      idCache[key] = entry;
-      return entry;
-    });
   }
 
   function fetchIntroDb(imdbId, season, episodeNum) {
@@ -59,7 +88,8 @@
     var url = 'https://api.introdb.app/segments?imdb_id=' + encodeURIComponent(imdbId) +
       '&season=' + encodeURIComponent(season) +
       '&episode=' + encodeURIComponent(episodeNum);
-    return fetchJsonTimeout(url, 5000).then(function (d) {
+    // MUST go through OpenWrt proxy because IntroDB restricts Access-Control-Allow-Origin
+    return fetchJsonTimeout(url, 6000, true).then(function (d) {
       if (!d) return [];
       var out = [];
       if (d.recap && typeof d.recap.start_sec === 'number' && d.recap.end_sec > d.recap.start_sec) {
@@ -79,7 +109,7 @@
     if (!malId || !epNum) return Promise.resolve([]);
     var url = 'https://api.aniskip.com/v2/skip-times/' + encodeURIComponent(malId) + '/' + encodeURIComponent(epNum) +
       '?types[]=op&types[]=ed&types[]=recap&types[]=mixed-op&episodeLength=0';
-    return fetchJsonTimeout(url, 5000).then(function (d) {
+    return fetchJsonTimeout(url, 6000, true).then(function (d) {
       if (!d || !d.found || !Array.isArray(d.results)) return [];
       var out = [];
       d.results.forEach(function (r) {
@@ -100,6 +130,87 @@
     });
   }
 
+  function fetchTmdbSeason(seriesName, season, tmdbKey) {
+    if (!tmdbKey) return Promise.resolve(null);
+    var clean = cleanTitle(seriesName);
+    var key = clean.toLowerCase();
+    var pShow = tmdbIdCache[key]
+      ? Promise.resolve(tmdbIdCache[key])
+      : fetchJsonTimeout(
+          'https://api.themoviedb.org/3/search/tv?api_key=' + encodeURIComponent(tmdbKey) +
+          '&language=pt-BR&query=' + encodeURIComponent(clean),
+          6000,
+          true
+        ).then(function (d) {
+          var first = d && Array.isArray(d.results) && d.results[0];
+          if (!first || !first.id) return null;
+          var info = { id: first.id, overview: first.overview || '', rating: first.vote_average ? Number(first.vote_average).toFixed(1) : '' };
+          tmdbIdCache[key] = info;
+          return info;
+        });
+
+    return pShow.then(function (show) {
+      if (!show) return null;
+      return fetchJsonTimeout(
+        'https://api.themoviedb.org/3/tv/' + show.id + '/season/' + encodeURIComponent(season) +
+        '?api_key=' + encodeURIComponent(tmdbKey) + '&language=pt-BR',
+        6000,
+        true
+      ).then(function (sd) {
+        var eps = {};
+        if (sd && Array.isArray(sd.episodes)) {
+          sd.episodes.forEach(function (e) {
+            if (!e || !e.episode_number) return;
+            eps[String(e.episode_number)] = {
+              title: e.name || '',
+              plot: e.overview || '',
+              rating: e.vote_average && e.vote_average > 0 ? Number(e.vote_average).toFixed(1) : '',
+              ratingSource: 'TMDB'
+            };
+          });
+        }
+        return { seriesPlot: show.overview, seriesRating: show.rating, episodes: eps };
+      });
+    });
+  }
+
+  function fetchTvMazeSeason(tvmazeId, season) {
+    if (!tvmazeId) return Promise.resolve({});
+    return fetchJsonTimeout('https://api.tvmaze.com/shows/' + tvmazeId + '/episodes', 6000, true)
+      .then(function (arr) {
+        var eps = {};
+        if (!Array.isArray(arr)) return eps;
+        arr.forEach(function (e) {
+          if (!e || String(e.season) !== String(season) || !e.number) return;
+          eps[String(e.number)] = {
+            title: e.name || '',
+            plot: stripHtml(e.summary),
+            rating: (e.rating && e.rating.average) ? String(e.rating.average) : '',
+            ratingSource: 'TVMaze'
+          };
+        });
+        return eps;
+      });
+  }
+
+  function fetchOmdbSeason(imdbId, season, omdbKey) {
+    if (!imdbId || !omdbKey) return Promise.resolve({});
+    var url = 'https://www.omdbapi.com/?i=' + encodeURIComponent(imdbId) +
+      '&Season=' + encodeURIComponent(season) +
+      '&apikey=' + encodeURIComponent(omdbKey);
+    return fetchJsonTimeout(url, 6000, true).then(function (d) {
+      var ratings = {};
+      if (!d || !Array.isArray(d.Episodes)) return ratings;
+      d.Episodes.forEach(function (e) {
+        if (!e || !e.Episode) return;
+        if (e.imdbRating && e.imdbRating !== 'N/A') {
+          ratings[String(e.Episode)] = { title: e.Title || '', rating: String(e.imdbRating) };
+        }
+      });
+      return ratings;
+    });
+  }
+
   var Skip = {
     getSegmentsForEpisode: function (seriesName, season, episodeNum, absNum, existingImdb) {
       var cacheKey = cleanTitle(seriesName).toLowerCase() + '|s' + season + 'e' + episodeNum + '|a' + (absNum || 0);
@@ -109,7 +220,6 @@
         var queries = [];
         if (ids.imdbId) queries.push(fetchIntroDb(ids.imdbId, season, episodeNum));
         if (ids.malId) {
-          // Try absolute episode number first (essential for long anime like Black Clover), fallback to season episode
           queries.push(
             fetchAniSkip(ids.malId, absNum || episodeNum).then(function (segs) {
               if (segs.length || !absNum || Number(absNum) === Number(episodeNum)) return segs;
@@ -119,7 +229,6 @@
         }
         if (!queries.length) return [];
         return Promise.all(queries).then(function (results) {
-          // Prefer IntroDB if present, otherwise AniSkip (or first non-empty)
           var merged = [];
           for (var i = 0; i < results.length; i++) {
             if (results[i] && results[i].length) {
@@ -132,6 +241,48 @@
         });
       }).catch(function () {
         return [];
+      });
+    },
+
+    getSeriesSeasonMetadata: function (seriesName, season, existingImdb) {
+      var cfg = global.VSXtream && global.VSXtream.getConfig ? global.VSXtream.getConfig() : null;
+      var tmdbKey = (cfg && cfg.tmdbApiKey) ? String(cfg.tmdbApiKey).trim() : '';
+      var omdbKey = (cfg && cfg.omdbApiKey) ? String(cfg.omdbApiKey).trim() : '';
+      var cacheKey = cleanTitle(seriesName).toLowerCase() + '|s' + season + '|' + (tmdbKey ? 't' : '') + (omdbKey ? 'o' : '');
+      if (metaCache[cacheKey]) return Promise.resolve(metaCache[cacheKey]);
+
+      return resolveExternalIds(seriesName, existingImdb).then(function (ids) {
+        var pPrimary = tmdbKey
+          ? fetchTmdbSeason(seriesName, season, tmdbKey)
+          : fetchTvMazeSeason(ids.tvmazeId, season).then(function (eps) {
+              return { seriesPlot: ids.tvmazePlot, seriesRating: ids.tvmazeRating, episodes: eps };
+            });
+        var pOmdb = fetchOmdbSeason(ids.imdbId, season, omdbKey);
+
+        return Promise.all([pPrimary, pOmdb]).then(function (res) {
+          var primary = res[0] || { seriesPlot: ids.tvmazePlot, seriesRating: ids.tvmazeRating, episodes: {} };
+          var omdb = res[1] || {};
+          var mergedEps = Object.assign({}, primary.episodes || {});
+
+          Object.keys(omdb).forEach(function (epNum) {
+            var cur = mergedEps[epNum] || { title: omdb[epNum].title || '', plot: '' };
+            mergedEps[epNum] = Object.assign({}, cur, {
+              rating: omdb[epNum].rating,
+              ratingSource: 'IMDb'
+            });
+          });
+
+          var out = {
+            imdbId: ids.imdbId || '',
+            seriesPlot: primary.seriesPlot || ids.tvmazePlot || '',
+            seriesRating: primary.seriesRating || ids.tvmazeRating || '',
+            episodes: mergedEps
+          };
+          metaCache[cacheKey] = out;
+          return out;
+        });
+      }).catch(function () {
+        return null;
       });
     }
   };

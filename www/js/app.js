@@ -1049,10 +1049,10 @@
         }
       }
       var plot = (ep.info && ep.info.plot) ? '<div class="ep-plot">' + esc(ep.info.plot) + '</div>' : '';
-      html += '<button class="episode-row focusable' + (isCurrent ? ' current-ep' : '') + '" data-ep-idx="' + idx + '">' +
+      html += '<button class="episode-row focusable' + (isCurrent ? ' current-ep' : '') + '" data-ep-idx="' + idx + '" data-ep-num="' + esc(ep.episode_num) + '">' +
         '<div class="ep-num-wrap"><div class="ep-num">T' + esc(ctx.season) + 'E' + esc(ep.episode_num) + '</div>' +
         '<div class="ep-abs">Ep. #' + esc(ep.abs_num) + '</div></div>' +
-        '<div class="ep-info"><div class="ep-title">' + esc(ep.title) + '</div>' +
+        '<div class="ep-info"><div class="ep-title-row"><span class="ep-title">' + esc(ep.title) + '</span><span class="ep-rating hidden"></span></div>' +
         (subParts.length ? '<div class="ep-status">' + esc(subParts.join(' • ')) + '</div>' : '') +
         plot + '</div>' + badge + '</button>';
     });
@@ -1084,6 +1084,54 @@
     }
 
     Remote.focus($('btn-ser-resume') || $('detail-back'));
+
+    // Async metadata enrichment (TMDB PT-BR / TVMaze fallback + OMDb IMDb episode ratings)
+    if (global.VSSkip && global.VSSkip.getSeriesSeasonMetadata) {
+      var reqSeriesId = series.series_id;
+      var reqSeason = String(ctx.season);
+      global.VSSkip.getSeriesSeasonMetadata(series.name, reqSeason, info.imdb_id || '').then(function (meta) {
+        if (!meta || !state.detailStack || state.detailStack.type !== 'series' ||
+            String(state.detailStack.item.series_id) !== String(reqSeriesId) ||
+            String(state.detailStack.season) !== reqSeason) return;
+
+        if (meta.imdbId && ctx.seriesInfo && ctx.seriesInfo.info && !ctx.seriesInfo.info.imdb_id) {
+          ctx.seriesInfo.info.imdb_id = meta.imdbId;
+        }
+        var plotEl = $('view-container').querySelector('.detail-plot');
+        if (plotEl && meta.seriesPlot && (!info.plot || info.plot.trim().length < 20)) {
+          plotEl.textContent = meta.seriesPlot;
+        }
+        var epMap = meta.episodes || {};
+        var rows = $('episode-list') ? $('episode-list').querySelectorAll('[data-ep-num]') : [];
+        for (var r = 0; r < rows.length; r++) {
+          var row = rows[r];
+          var num = row.getAttribute('data-ep-num');
+          var em = epMap[num];
+          if (!em) continue;
+          var titleEl = row.querySelector('.ep-title');
+          if (titleEl && em.title) {
+            var curT = titleEl.textContent || '';
+            if (!curT || /-\s*$/.test(curT) || /^Episódio\s+\d+$/i.test(curT) || /S\d+E\d+\s*-\s*(Episódio\s+\d+)?$/i.test(curT)) {
+              titleEl.textContent = em.title;
+            }
+          }
+          var ratingEl = row.querySelector('.ep-rating');
+          if (ratingEl && em.rating) {
+            ratingEl.textContent = '★ ' + em.rating + (em.ratingSource === 'IMDb' ? ' IMDb' : '');
+            ratingEl.classList.remove('hidden');
+          }
+          if (em.plot && !row.querySelector('.ep-plot')) {
+            var infoBox = row.querySelector('.ep-info');
+            if (infoBox) {
+              var pDiv = document.createElement('div');
+              pDiv.className = 'ep-plot';
+              pDiv.textContent = em.plot;
+              infoBox.appendChild(pDiv);
+            }
+          }
+        }
+      });
+    }
   }
 
   function playSeriesEpisode(series, episode, resumeAt, allEpisodes) {

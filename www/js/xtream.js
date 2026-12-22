@@ -84,7 +84,9 @@
         server: normalizeServer(cfg.server),
         username: String(cfg.username || '').trim(),
         password: String(cfg.password || '').trim(),
-        useProxy: cfg.useProxy !== false
+        useProxy: cfg.useProxy !== false,
+        tmdbApiKey: String(cfg.tmdbApiKey || '').trim(),
+        omdbApiKey: String(cfg.omdbApiKey || '').trim()
       } : null;
       this.clearCache();
     },
