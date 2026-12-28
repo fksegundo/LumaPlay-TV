@@ -1,102 +1,114 @@
 # LumaPlay TV (Smart TVs / Hisense VIDAA OS)
 
-Cliente web leve de mídia em **HTML5 / JS / CSS puro (zero bundler)**, projetado para **Smart TVs (especialmente Hisense VIDAA OS)** com navegação 100% por controle remoto (D-Pad) e arquitetura **multi-dispositivo isolada por Device ID + PIN**.
+<p align="left">
+  <strong>🇺🇸 English</strong> | <a href="README.pt-BR.md">🇧🇷 Português (Brasil)</a>
+</p>
 
-> Procurando a versão nativa para **Smartphones, Android TV, Google TV e Projetores**? Veja o projeto irmão: **[fksegundo/LumaPlay](https://github.com/fksegundo/LumaPlay)**.
+Lightweight, zero-bundler **HTML5 / JS / CSS** web media player built for **Smart TVs (especially Hisense VIDAA OS)** with 100% remote-control (D-Pad) navigation and **multi-device isolation via Device ID + PIN**.
 
-> **Aviso Legal (Disclaimer):** O **LumaPlay TV** é estritamente um reprodutor de mídia (player/cliente) de código aberto. Este repositório **não** fornece, hospeda, distribui nem promove listas IPTV, canais, filmes, séries ou qualquer conteúdo protegido por direitos autorais. O usuário é integralmente responsável por fornecer suas próprias credenciais de servidor legalmente autorizadas.
+> Looking for the native **Android (Phone, Tablet, Android TV, Google TV & Projectors)** app? Check out the companion repository: **[fksegundo/LumaPlay](https://github.com/fksegundo/LumaPlay)**.
 
----
-
-## Principais Recursos
-
-- **Isolamento Multi-Dispositivo (Device ID + PIN + QR Code):**
-  - Uma única instância hospedada pode atender **várias TVs/usuários com isolamento total** — cada TV gera um `Device ID` aleatório (`LP-XX:XX:XX:XX`) e um `PIN` de pareamento (salvo apenas como hash **SHA-256** no servidor).
-  - Nenhuma TV consegue ler ou alterar credenciais, perfis ou histórico de outra, e não existe endpoint de listagem de dispositivos.
-  - Pareamento instantâneo pelo celular via **QR Code** (sem digitar URLs no controle remoto) + opção **Gerar Novo PIN** nos Ajustes da TV.
-- **Multi-Perfis (*Quem está assistindo?*) & Modo Infantil (Kids):**
-  - Perfis isolados com favoritos, *Continuar Assistindo*, progresso por episódio e streamers.
-  - **Perfil Infantil (Kids)** com allowlist curada (editável pelo celular em `/setup.html`) + blocklist de segurança.
-- **3 Contextos Separados:**
-  - **On Demand:** Filmes e Séries com *Continuar Assistindo* (segurar OK para remover), *Minha Lista*, sinopses e notas por episódio (TVMaze + TMDB PT-BR + OMDb IMDb), seleção de temporada e **Próximo Episódio** automático.
-  - **TV ao Vivo:** Categorias, favoritos (`★`), EPG curto, zapping rápido com `▲`/`▼` (`CH+`/`CH-`) e **Mini-Lista lateral estilo TiviMate** (`◀`).
-  - **Live Streaming:** Canais ao vivo da **Twitch** (via HLS) e **Kick** (embed fullscreen).
-- **Player HTML5/HLS Avançado:**
-  - Seleção de faixas de áudio e legendas (com memória de idioma preferido), proporção de tela (*Ajustar / Preencher / Esticar*), modo de imagem (*Padrão / Cinema / Vibrante*), controle de buffer, badge de resolução `4K UHD` / `1080p FHD` / `720p HD`, previsão **"Termina às HH:MM"**, barra de tempo com aceleração progressiva pelo D-Pad e **Pular Abertura / Recap / Encerramento** (AniSkip + IntroDB) com atalho direto no botão **OK**.
+> **Legal Disclaimer:** **LumaPlay TV** is strictly an open-source media player / Xtream Codes client. This repository does **not** provide, host, distribute, or promote any IPTV playlists, channels, movies, TV shows, or copyrighted content. Users are solely responsible for supplying their own legally authorized server credentials.
 
 ---
 
-## Como Hospedar (Escolha Onde Preferir)
+## Screenshots
 
-O vídeo (HLS/MP4) flui **direto da TV para o seu servidor de mídia** — o backend leve do LumaPlay TV só armazena configurações/perfis por dispositivo e faz proxy de JSONs leves de catálogo/metadados.
+| Smart TV — First Profile Setup (16:9) | Mobile / PC — Multi-Device Setup Panel |
+| :---: | :---: |
+| ![LumaPlay TV Profile Setup](docs/screenshots/tv-create-profile.png) | <img src="docs/screenshots/setup-panel.png" alt="Multi-Device Setup Panel" width="280" /> |
 
-### Opção 1 — Docker / Docker Compose (PC, Raspberry Pi, NAS ou VPS)
+---
+
+## Key Features
+
+- **Multi-Device Isolation (Device ID + PIN + QR Code):**
+  - A single hosted instance can safely serve **multiple TVs and users with strict isolation** — each TV generates a random `Device ID` (`LP-XX:XX:XX:XX`) and a 6-character pairing `PIN` (stored server-side only as a **SHA-256 hash**).
+  - No device can read or modify another device's credentials, profiles, or history, and there is no device enumeration endpoint.
+  - Scan the on-screen **QR Code** from your phone to configure the TV in seconds (no typing URLs with a TV remote) + **Rotate PIN** button in TV Settings.
+- **Multi-Profile (*Who's Watching?*) & Kids Mode:**
+  - Isolated profiles with separate favorites, *Continue Watching*, episode progress, and live streamers.
+  - **Kids Profile** with a curated allowlist (editable from your phone at `/setup.html`) + safety blocklist.
+- **3 Dedicated Contexts:**
+  - **On Demand:** Movies & Series with *Continue Watching* (long-press OK to remove), *My List*, episode synopses & ratings (TVMaze + optional TMDB & OMDb/IMDb), season selector, and automatic **Next Episode** banner & auto-play.
+  - **Live TV:** Categories, favorites (`★`), short EPG, fast channel zapping (`▲`/`▼` or `CH+`/`CH-`), and a **TiviMate-style side Mini Channel List** (`◀`).
+  - **Live Streaming:** Live **Twitch** (HLS) and **Kick** (fullscreen embed) channels.
+- **Advanced HTML5 / HLS Player:**
+  - Audio & subtitle track selection (remembers preferred language), aspect ratio (*Fit / Fill / Stretch*), picture modes (*Standard / Cinema / Vivid*), buffer presets, `4K UHD` / `1080p FHD` / `720p HD` resolution badge, **"Ends at HH:MM"** indicator, progressive D-Pad seekbar scrubbing (`10s → 30s → 60s → 120s`), and **Skip Intro / Recap / Outro** (AniSkip + IntroDB) with a direct **OK** shortcut.
+
+---
+
+## Self-Hosting Options (Deploy Anywhere)
+
+Video streams (HLS/MP4) go **directly from the TV to your media server** — the lightweight backend only stores isolated per-device configs/profiles and proxies small JSON metadata/catalog calls.
+
+### Option 1 — Docker / Docker Compose (PC, Raspberry Pi, NAS, or VPS)
 ```bash
 git clone https://github.com/fksegundo/LumaPlay-TV.git
 cd LumaPlay-TV
 docker compose up -d
 ```
-Acesse `http://<IP-DO-SERVIDOR>:8088/` na TV e `http://<IP-DO-SERVIDOR>:8088/setup.html` no celular.  
-Os dados isolados de cada dispositivo ficam persistidos no volume `/data`.
+Open `http://<YOUR-SERVER-IP>:8088/` on the TV and `http://<YOUR-SERVER-IP>:8088/setup.html` on your phone/PC.  
+Isolated per-device data is persisted in the `/data` volume.
 
-### Opção 2 — Cloudflare Workers + KV (Nuvem Gratuita)
-1. Crie um namespace KV na Cloudflare:
+### Option 2 — Cloudflare Workers + KV (Free Cloud Hosting)
+1. Create a Cloudflare KV namespace:
    ```bash
    npx wrangler kv namespace create LUMAPLAY_KV
    ```
-2. Cole o `id` retornado no campo `kv_namespaces[0].id` em [wrangler.jsonc](wrangler.jsonc).
-3. Faça o deploy:
+2. Paste the returned `id` into `kv_namespaces[0].id` in [wrangler.jsonc](wrangler.jsonc).
+3. Deploy:
    ```bash
    npx wrangler deploy
    ```
-Pronto! Sua instância estará no ar em `https://lumaplay-tv.<seu-subdominio>.workers.dev/`.
+Your multi-device instance will be live at `https://lumaplay-tv.<your-subdomain>.workers.dev/`.
 
-### Opção 3 — Python Local (Desenvolvimento / Testes)
+### Option 3 — Local Python (Development / Quick Test)
 ```bash
 python3 server.py
-# Acesse http://127.0.0.1:8088/ e http://127.0.0.1:8088/setup.html
+# Open http://127.0.0.1:8088/ and http://127.0.0.1:8088/setup.html
 ```
 
-### Opção 4 — Roteador OpenWrt (`uhttpd` + CGI)
-Veja os scripts em [openwrt/](openwrt/) e rode `./openwrt/deploy-openwrt.sh <IP-DO-ROTEADOR>`.
+### Option 4 — OpenWrt Router (`uhttpd` + CGI)
+See the scripts in [openwrt/](openwrt/) and run `./openwrt/deploy-openwrt.sh <ROUTER-IP>`.
 
 ---
 
-## Como Instalar na TV Hisense (VIDAA OS)
+## Installing on Hisense Smart TV (VIDAA OS)
 
-Use o **[Empi9245/Sidee](https://github.com/Empi9245/Sidee)** para registrar o LumaPlay TV como um app nativo em **Meus Apps** na sua Hisense (sem root nem jailbreak destrutivo):
+Use **[Empi9245/Sidee](https://github.com/Empi9245/Sidee)** to register LumaPlay TV as a fullscreen app under **My Apps** on your Hisense TV (no root or destructive firmware modification required):
 
-1. No PC (mesma rede da TV), clone e execute o Sidee:
+1. On a PC connected to the same network as the TV, clone and run Sidee:
    ```bash
    git clone https://github.com/Empi9245/Sidee.git
    cd Sidee
    pip install -r requirements.txt
    python sidee.py
    ```
-2. Pareie digitando o **PIN de 4 dígitos** exibido na TV Hisense.
-3. Cadastre o app apontando para a URL da sua hospedagem:
+2. Pair with your Hisense TV by entering the **4-digit PIN** shown on screen.
+3. Register a custom app pointing to your hosted instance:
    - **App Name:** `LumaPlay`
    - **App ID:** `lumaplay_tv`
-   - **App URL:** `https://<SUA-URL>/` *(ou `http://<IP>:8088/`)*
-   - **Icon URL:** `https://<SUA-URL>/icon.svg`
-4. Abra o **LumaPlay** em **Meus Apps**, escaneie o **QR Code** com o celular e salve sua conta Xtream Codes!
+   - **App URL:** `https://<YOUR-HOST>/` *(or `http://<LAN-IP>:8088/`)*
+   - **Icon URL:** `https://<YOUR-HOST>/icon.svg`
+4. Launch **LumaPlay** from **My Apps**, scan the **QR Code** on your phone, and save your Xtream Codes account!
 
-Veja o guia detalhado em [openwrt/README-SIDELOAD-SIDEE.md](openwrt/README-SIDELOAD-SIDEE.md).
+See the full walkthrough in [openwrt/README-SIDELOAD-SIDEE.md](openwrt/README-SIDELOAD-SIDEE.md) ([PT-BR](openwrt/README-SIDELOAD-SIDEE.pt-BR.md)).
 
 ---
 
-## Controle Remoto (Atalhos)
+## Remote Control Shortcuts
 
-| Botão | Ação no Player |
+| Key | Action in Player |
 | :--- | :--- |
-| **OK / Enter** | Pausar / Reproduzir, abrir menu OSD ou **Pular Abertura** (quando o botão aparecer) |
-| **◀ / ▶** | Retroceder / Avançar 15s (ou acelerar busca `10s → 30s → 60s → 120s` na barra de tempo) |
-| **◀ (TV ao Vivo)** | Abrir **Mini-Lista lateral de Canais** (estilo TiviMate) |
-| **▲ / ▼ ou CH+/CH- (TV ao Vivo)** | Zapping rápido entre canais |
-| **Voltar** | Fecha drawer/OSD ou sai do player |
+| **OK / Enter** | Play / Pause, toggle OSD, or **Skip Intro** when the prompt is visible |
+| **◀ / ▶** | Rewind / Forward 15s (or progressive `10s → 30s → 60s → 120s` scrub on seekbar) |
+| **◀ (Live TV)** | Open **TiviMate-style Mini Channel Drawer** |
+| **▲ / ▼ or CH+/CH- (Live TV)** | Instant channel zapping |
+| **Back** | Close drawer / OSD or exit player |
 
 ---
 
-## Licença
+## License
 
-Distribuído sob a licença **MIT**. Veja [LICENSE](LICENSE) para mais detalhes.
+Distributed under the **MIT License**. See [LICENSE](LICENSE) for details.
