@@ -671,7 +671,7 @@
     $('player-loading-text').textContent = 'Conectando ao stream...';
     applyVisualSettings();
 
-    var isHls = /\.m3u8(\?|$)/i.test(url) || url.indexOf('/cgi-bin/twitch') !== -1;
+    var isHls = /\.m3u8(\?|$)/i.test(url) || url.indexOf('/api/twitch') !== -1;
     var prof = getBufferProfile();
     var isLiveLike = currentMedia && (currentMedia.type === 'live' || currentMedia.type === 'twitch');
 

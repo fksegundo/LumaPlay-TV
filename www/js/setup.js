@@ -2,6 +2,9 @@
   'use strict';
 
   var form = document.getElementById('setup-form');
+  var deviceIdEl = document.getElementById('deviceId');
+  var devicePinEl = document.getElementById('devicePin');
+  var btnConnectDevice = document.getElementById('btn-connect-device');
   var serverEl = document.getElementById('server');
   var userEl = document.getElementById('username');
   var passEl = document.getElementById('password');
@@ -11,6 +14,54 @@
   var btnTest = document.getElementById('btn-test');
   var btnSave = document.getElementById('btn-save');
   var statusEl = document.getElementById('status');
+
+  var LAST_DEVICE_KEY = 'lp_setup_last_device_v1';
+
+  function getDeviceCreds() {
+    var id = (deviceIdEl ? deviceIdEl.value : '').trim().toUpperCase();
+    var pin = (devicePinEl ? devicePinEl.value : '').trim().toUpperCase();
+    return { id: id, pin: pin };
+  }
+
+  function authHeaders(extra) {
+    var c = getDeviceCreds();
+    var h = { 'X-Device-Id': c.id, 'X-Device-Pin': c.pin };
+    if (extra) {
+      Object.keys(extra).forEach(function (k) { h[k] = extra[k]; });
+    }
+    return h;
+  }
+
+  function requireDeviceCreds() {
+    var c = getDeviceCreds();
+    if (!c.id || !c.pin) {
+      showStatus('err', 'Informe o Device ID e o PIN exibidos na tela da TV (ou escaneie o QR Code).');
+      return false;
+    }
+    try { localStorage.setItem(LAST_DEVICE_KEY, JSON.stringify(c)); } catch (e) {}
+    return true;
+  }
+
+  function initDeviceFromUrlOrStorage() {
+    var params = new URLSearchParams(window.location.search || '');
+    var qDev = (params.get('device') || '').trim().toUpperCase();
+    var qPin = (params.get('pin') || '').trim().toUpperCase();
+    if (qDev && qPin) {
+      if (deviceIdEl) deviceIdEl.value = qDev;
+      if (devicePinEl) devicePinEl.value = qPin;
+      try { localStorage.setItem(LAST_DEVICE_KEY, JSON.stringify({ id: qDev, pin: qPin })); } catch (e) {}
+      return true;
+    }
+    try {
+      var saved = JSON.parse(localStorage.getItem(LAST_DEVICE_KEY) || 'null');
+      if (saved && saved.id && saved.pin) {
+        if (deviceIdEl) deviceIdEl.value = saved.id;
+        if (devicePinEl) devicePinEl.value = saved.pin;
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
 
   function showStatus(type, msg) {
     statusEl.className = 'status ' + type;
@@ -29,16 +80,26 @@
   }
 
   function loadCurrent() {
-    fetch('/cgi-bin/config', { cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.json() : null; })
+    var c = getDeviceCreds();
+    if (!c.id || !c.pin) return;
+    fetch('/api/config', { cache: 'no-store', headers: authHeaders() })
+      .then(function (r) {
+        if (r.status === 401) {
+          showStatus('err', 'PIN inválido para o Device ID ' + c.id + '. Verifique na tela da TV.');
+          return null;
+        }
+        return r.ok ? r.json() : null;
+      })
       .then(function (cfg) {
         if (!cfg) return;
-        if (cfg.server) serverEl.value = cfg.server;
-        if (cfg.username) userEl.value = cfg.username;
-        if (cfg.password) passEl.value = cfg.password;
+        serverEl.value = cfg.server || '';
+        userEl.value = cfg.username || '';
+        passEl.value = cfg.password || '';
         if (typeof cfg.useProxy === 'boolean') proxyEl.checked = cfg.useProxy;
-        if (tmdbEl && cfg.tmdbApiKey) tmdbEl.value = cfg.tmdbApiKey;
-        if (omdbEl && cfg.omdbApiKey) omdbEl.value = cfg.omdbApiKey;
+        if (tmdbEl) tmdbEl.value = cfg.tmdbApiKey || '';
+        if (omdbEl) omdbEl.value = cfg.omdbApiKey || '';
+        if (cfg.server) showStatus('ok', 'Conectado à TV ' + c.id + '. Configuração carregada.');
+        else showStatus('info', 'TV ' + c.id + ' pronta para configuração.');
       })
       .catch(function () {});
   }
@@ -47,8 +108,10 @@
     var target = payload.server + '/player_api.php?username=' +
       encodeURIComponent(payload.username) + '&password=' +
       encodeURIComponent(payload.password);
-    var url = payload.useProxy ? ('/cgi-bin/proxy?target=' + encodeURIComponent(target)) : target;
-    return fetch(url, { cache: 'no-store' }).then(function (res) {
+    var url = payload.useProxy ? ('/api/proxy?target=' + encodeURIComponent(target)) : target;
+    var opts = { cache: 'no-store' };
+    if (payload.useProxy) opts.headers = authHeaders();
+    return fetch(url, opts).then(function (res) {
       if (!res.ok) throw new Error('Servidor respondeu HTTP ' + res.status);
       return res.json();
     }).then(function (data) {
@@ -80,23 +143,25 @@
 
   form.onsubmit = function (e) {
     e.preventDefault();
+    if (!requireDeviceCreds()) return;
     var payload = getPayload();
     if (!payload.server || !payload.username || !payload.password) {
       showStatus('err', 'Preencha todos os campos obrigatórios.');
       return;
     }
     btnSave.disabled = true;
-    showStatus('info', 'Salvando configuração no OpenWrt...');
+    showStatus('info', 'Salvando configuração para ' + getDeviceCreds().id + '...');
 
-    fetch('/cgi-bin/config', {
+    fetch('/api/config', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload)
     }).then(function (res) {
+      if (res.status === 401) throw new Error('PIN inválido para este Device ID.');
       if (!res.ok) throw new Error('Erro HTTP ' + res.status + ' ao salvar');
       return res.json();
     }).then(function () {
-      showStatus('ok', 'Configuração salva com sucesso! Agora abra o VidaaStream na sua TV Hisense.');
+      showStatus('ok', 'Configuração salva para a TV ' + getDeviceCreds().id + '! Agora clique em "Recarregar" na TV.');
     }).catch(function (err) {
       showStatus('err', 'Erro ao salvar: ' + err.message);
     }).finally(function () {
@@ -212,16 +277,19 @@
   }
 
   function saveRouterState() {
+    if (!requireDeviceCreds()) return;
     routerState.updatedAt = Date.now();
-    fetch('/cgi-bin/state', {
+    fetch('/api/state', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(routerState)
     }).then(function () { renderProfileSelect(); renderStreamers(); }).catch(function () {});
   }
 
   function loadStreamers() {
-    fetch('/cgi-bin/state', { cache: 'no-store' })
+    var c = getDeviceCreds();
+    if (!c.id || !c.pin) return;
+    fetch('/api/state', { cache: 'no-store', headers: authHeaders() })
       .then(function (r) { return r.ok ? r.json() : {}; })
       .then(function (d) {
         routerState = ensureV2State(d);
@@ -288,6 +356,16 @@
     };
   }
 
-  loadCurrent();
-  loadStreamers();
+  if (btnConnectDevice) {
+    btnConnectDevice.onclick = function () {
+      if (!requireDeviceCreds()) return;
+      loadCurrent();
+      loadStreamers();
+    };
+  }
+
+  if (initDeviceFromUrlOrStorage()) {
+    loadCurrent();
+    loadStreamers();
+  }
 })();

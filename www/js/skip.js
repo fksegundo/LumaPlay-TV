@@ -22,7 +22,7 @@
   function proxiedUrl(url) {
     var cfg = global.VSXtream && global.VSXtream.getConfig ? global.VSXtream.getConfig() : null;
     if (!cfg || cfg.useProxy !== false) {
-      return '/cgi-bin/proxy?target=' + encodeURIComponent(url);
+      return '/api/proxy?target=' + encodeURIComponent(url);
     }
     return url;
   }
@@ -31,7 +31,9 @@
     var finalUrl = useProxy ? proxiedUrl(url) : url;
     var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, ms || 7000) : null;
-    return fetch(finalUrl, ctrl ? { signal: ctrl.signal } : {})
+    var opts = ctrl ? { signal: ctrl.signal } : {};
+    if (useProxy && global.LumaDevice) opts.headers = global.LumaDevice.authHeaders();
+    return fetch(finalUrl, opts)
       .then(function (r) {
         if (timer) clearTimeout(timer);
         return r.ok ? r.json() : null;

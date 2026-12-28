@@ -1,0 +1,17 @@
+services:
+  lumaplay-tv:
+    build: .
+    container_name: lumaplay-tv
+    restart: unless-stopped
+    ports:
+      - "8088:8088"
+    environment:
+      - PORT=8088
+      - DATA_DIR=/data
+      # Defina como 1 apenas se seu servidor Xtream rodar na rede local (LAN)
+      - ALLOW_PRIVATE_PROXY=0
+    volumes:
+      - lumaplay_data:/data
+
+volumes:
+  lumaplay_data:

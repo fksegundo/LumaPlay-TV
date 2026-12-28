@@ -68,6 +68,7 @@
   }
 
   function getSetupUrl() {
+    if (global.LumaDevice) return global.LumaDevice.getSetupUrl();
     return global.location.origin + '/setup.html';
   }
 
@@ -104,13 +105,26 @@
 
   function renderNotConfigured() {
     var setupUrl = getSetupUrl();
+    var baseSetupUrl = global.location.origin + '/setup.html';
+    var devId = global.LumaDevice ? global.LumaDevice.getDeviceId() : '—';
+    var devPin = global.LumaDevice ? global.LumaDevice.getPin() : '—';
+    var qrUrl = global.LumaDevice ? global.LumaDevice.getQrImageUrl(setupUrl) : '';
     $('view-container').innerHTML =
-      '<div class="empty-state">' +
-        '<h2>Nenhuma conta Xtream Codes configurada</h2>' +
-        '<p>Para não precisar digitar no controle remoto, abra o endereço abaixo no seu <strong>celular ou PC</strong> na mesma Wi-Fi e salve os dados do seu servidor:</p>' +
-        '<div class="setup-url-box">' + esc(setupUrl) + '</div>' +
+      '<div class="empty-state" style="max-width:860px;margin:0 auto;">' +
+        '<h2>Parear esta TV no LumaPlay</h2>' +
+        '<p>Escaneie o QR Code abaixo com seu <strong>celular</strong> (ou acesse <strong>' + esc(baseSetupUrl) + '</strong>) e configure sua conta Xtream Codes sem digitar no controle remoto:</p>' +
+        '<div style="display:flex;gap:28px;align-items:center;justify-content:center;flex-wrap:wrap;margin:18px 0;">' +
+          (qrUrl ? '<img src="' + esc(qrUrl) + '" alt="QR Code de Pareamento" style="width:200px;height:200px;border-radius:14px;background:#fff;padding:8px;box-shadow:0 12px 32px rgba(0,0,0,0.45);">' : '') +
+          '<div style="text-align:left;min-width:280px;">' +
+            '<div style="font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;">Device ID</div>' +
+            '<div style="font-family:monospace;font-size:28px;font-weight:900;color:#38bdf8;letter-spacing:1.5px;margin:4px 0 14px;">' + esc(devId) + '</div>' +
+            '<div style="font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;">PIN de Pareamento</div>' +
+            '<div style="font-family:monospace;font-size:28px;font-weight:900;color:#fff;letter-spacing:4px;margin:4px 0 12px;">' + esc(devPin) + '</div>' +
+            '<div style="font-size:13px;color:var(--muted);">Suas credenciais ficam isoladas apenas neste dispositivo.</div>' +
+          '</div>' +
+        '</div>' +
         '<div style="display:flex;gap:12px;margin-top:8px;">' +
-          '<button id="btn-reload-cfg" class="btn btn-primary focusable">Já salvei — Recarregar</button>' +
+          '<button id="btn-reload-cfg" class="btn btn-primary focusable">Já configurei — Recarregar</button>' +
         '</div>' +
       '</div>';
     $('btn-reload-cfg').onclick = function () { boot(); };
@@ -1241,7 +1255,7 @@
             type: 'twitch',
             title: s.label || s.channel,
             subtitle: 'Twitch ao Vivo • @' + s.channel,
-            url: '/cgi-bin/twitch?channel=' + encodeURIComponent(s.channel)
+            url: '/api/twitch?channel=' + encodeURIComponent(s.channel)
           });
         }
       };
@@ -1423,14 +1437,16 @@
           '<div class="kv-row"><span>Status</span><span>' + esc(u.status || '—') + '</span></div>' +
           '<div class="kv-row"><span>Validade</span><span>' + esc(exp) + '</span></div>' +
           '<div class="kv-row"><span>Conexões</span><span>' + esc((u.active_cons || 0) + ' / ' + (u.max_connections || '—')) + '</span></div>' +
-          '<div class="kv-row"><span>Sync Perfis OpenWrt</span><span style="color:var(--ok);">Ativo</span></div>' +
+          '<div class="kv-row"><span>Sync Multi-Dispositivo</span><span style="color:var(--ok);">Ativo</span></div>' +
         '</div>' +
         '<div class="settings-card">' +
-          '<h3>Perfis &amp; Painel Celular (LAN)</h3>' +
-          '<p>Gerencie sua conta Xtream Codes, perfis e streamers pelo celular:</p>' +
-          '<div class="setup-url-box">' + esc(getSetupUrl()) + '</div>' +
+          '<h3>Dispositivo &amp; Painel Celular</h3>' +
+          '<div class="kv-row"><span>Device ID</span><span style="font-family:monospace;color:#38bdf8;font-weight:800;">' + esc(global.LumaDevice ? global.LumaDevice.getDeviceId() : '—') + '</span></div>' +
+          '<div class="kv-row"><span>PIN de Pareamento</span><span style="font-family:monospace;color:#fff;font-weight:800;letter-spacing:2px;">' + esc(global.LumaDevice ? global.LumaDevice.getPin() : '—') + '</span></div>' +
+          '<p style="margin-top:8px;">Configure conta, perfis e streamers pelo celular em <strong>' + esc(global.location.origin + '/setup.html') + '</strong>:</p>' +
           '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">' +
             '<button id="btn-switch-profile" class="btn btn-primary focusable">Trocar Perfil</button>' +
+            '<button id="btn-rotate-pin" class="btn focusable">Gerar Novo PIN</button>' +
             '<button id="btn-cfg-reload" class="btn focusable">Recarregar Catálogo</button>' +
             '<button id="btn-cfg-clear-hist" class="btn btn-danger focusable">Limpar Histórico do Perfil</button>' +
           '</div>' +
@@ -1450,6 +1466,17 @@
       pBtns[p].onclick = function () { Storage.setPictureMode(this.getAttribute('data-pic')); showToast('Modo de imagem salvo!'); renderSettings(); };
     }
     $('btn-switch-profile').onclick = function () { showProfileScreen(false); };
+    if ($('btn-rotate-pin')) {
+      $('btn-rotate-pin').onclick = function () {
+        if (!global.LumaDevice) return;
+        global.LumaDevice.rotatePin().then(function () {
+          showToast('Novo PIN gerado com sucesso!');
+          renderSettings();
+        }).catch(function () {
+          showToast('Erro ao girar PIN no servidor.');
+        });
+      };
+    }
     $('btn-cfg-reload').onclick = function () { Xtream.clearCache(); showToast('Recarregando...'); boot(); };
     $('btn-cfg-clear-hist').onclick = function () { Storage.clearHistory(); showToast('Histórico deste perfil limpo.'); };
     Remote.focusFirst('.focusable', $('view-container'));

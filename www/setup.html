@@ -134,9 +134,24 @@
     <div class="header">
       <img src="icon.svg?v=13" alt="LumaPlay" style="width:48px;height:48px;border-radius:12px;flex-shrink:0;">
       <div>
-        <h1>LUMA<span style="color:#38bdf8;">PLAY</span> — Configuração</h1>
-        <div class="sub">Configure sua conta Xtream Codes pelo celular ou PC</div>
+        <h1>LUMA<span style="color:#38bdf8;">PLAY</span> TV — Configuração</h1>
+        <div class="sub">Pareie sua TV pelo Device ID + PIN exibidos na tela</div>
       </div>
+    </div>
+
+    <div style="background:#0d1118;border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:20px;">
+      <div style="font-size:13px;font-weight:700;color:#38bdf8;margin-bottom:10px;">Identificação da TV (Isolamento Multi-Dispositivo)</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <div style="flex:1.4;min-width:160px;">
+          <label for="deviceId">Device ID</label>
+          <input id="deviceId" type="text" placeholder="LP-A4:3F:9C:12" autocomplete="off" style="font-family:monospace;text-transform:uppercase;">
+        </div>
+        <div style="flex:1;min-width:110px;">
+          <label for="devicePin">PIN</label>
+          <input id="devicePin" type="text" placeholder="K7M9P2" autocomplete="off" style="font-family:monospace;text-transform:uppercase;letter-spacing:2px;">
+        </div>
+      </div>
+      <button type="button" id="btn-connect-device" style="width:100%;margin-top:10px;">Conectar / Carregar Dados desta TV</button>
     </div>
 
     <form id="setup-form">
@@ -154,7 +169,7 @@
       </div>
       <label class="checkbox-row">
         <input id="useProxy" type="checkbox" checked>
-        <span>Usar proxy CORS do OpenWrt para catálogo/EPG (recomendado)</span>
+        <span>Usar proxy CORS do servidor para catálogo/EPG (recomendado)</span>
       </label>
 
       <div class="field" style="margin-top:14px;">
@@ -217,7 +232,7 @@
     </div>
   </div>
 
-  <script src="js/kids.js?v=14"></script>
-  <script src="js/setup.js?v=14"></script>
+  <script src="js/kids.js?v=17"></script>
+  <script src="js/setup.js?v=17"></script>
 </body>
 </html>

@@ -64,13 +64,14 @@
     }
     var target = base + '?' + q.join('&');
     if (config.useProxy !== false) {
-      return '/cgi-bin/proxy?target=' + encodeURIComponent(target);
+      return '/api/proxy?target=' + encodeURIComponent(target);
     }
     return target;
   }
 
   function fetchJson(url) {
-    return fetch(url, { cache: 'no-store' }).then(function (res) {
+    var headers = global.LumaDevice ? global.LumaDevice.authHeaders() : {};
+    return fetch(url, { cache: 'no-store', headers: headers }).then(function (res) {
       if (!res.ok) {
         throw new Error('HTTP ' + res.status + ' ao consultar servidor');
       }
@@ -106,7 +107,8 @@
     },
 
     loadConfigFromRouter: function () {
-      return fetch('/cgi-bin/config', { cache: 'no-store' })
+      var headers = global.LumaDevice ? global.LumaDevice.authHeaders() : {};
+      return fetch('/api/config', { cache: 'no-store', headers: headers })
         .then(function (res) {
           if (!res.ok) throw new Error('no-router-config');
           return res.json();

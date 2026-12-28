@@ -111,9 +111,12 @@
     syncTimer = setTimeout(function () {
       try {
         var payload = st || loadState();
-        fetch('/cgi-bin/state', {
+        var headers = global.LumaDevice
+          ? global.LumaDevice.authHeaders({ 'Content-Type': 'application/json' })
+          : { 'Content-Type': 'application/json' };
+        fetch('/api/state', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: headers,
           body: JSON.stringify(payload)
         }).catch(function () {});
       } catch (e) {}
@@ -158,7 +161,8 @@
     AVATAR_COLORS: AVATAR_COLORS,
 
     syncFromRouter: function () {
-      return fetch('/cgi-bin/state', { cache: 'no-store' })
+      var headers = global.LumaDevice ? global.LumaDevice.authHeaders() : {};
+      return fetch('/api/state', { cache: 'no-store', headers: headers })
         .then(function (res) { return res.ok ? res.json() : null; })
         .then(function (remote) {
           if (!remote || typeof remote !== 'object' || !Object.keys(remote).length) return false;

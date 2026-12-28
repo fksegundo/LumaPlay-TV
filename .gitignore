@@ -1,6 +1,9 @@
-.dev-xtream-config.json
-.dev-xtream-state.json
 __pycache__/
 *.pyc
-*.tar.gz
+.dev-xtream-config.json
+.dev-xtream-state.json
+data/
+node_modules/
+.wrangler/
+.env
 .DS_Store

@@ -1,41 +1,36 @@
-# Como Instalar o VidaaStream na Hisense U6QV (VIDAA OS) usando o Sidee
+# Como Instalar o LumaPlay TV na Hisense (VIDAA OS) usando o Sidee
 
-Com o VidaaStream já rodando no seu OpenWrt em `http://192.168.1.1:8088/`, você só precisa registrar o atalho/app **uma única vez** na TV usando o **[Empi9245/Sidee](https://github.com/Empi9245/Sidee)**.
+Com o **LumaPlay TV** já hospedado (em Docker, Cloudflare Workers ou OpenWrt — ex.: `http://192.168.1.10:8088/` ou `https://lumaplay-tv.seu-subdominio.workers.dev/`), você só precisa registrar o Web App **uma única vez** na sua TV Hisense usando o **[Empi9245/Sidee](https://github.com/Empi9245/Sidee)**.
 
----
-
-## Passo 1: Configurar sua conta Xtream Codes pelo celular ou PC
-Antes mesmo de abrir na TV:
-1. No celular ou PC (na mesma rede Wi-Fi), acesse:
-   `http://192.168.1.1:8088/setup.html`
-2. Preencha a **URL do servidor**, **Usuário** e **Senha** do seu provedor Xtream Codes.
-3. Clique em **Testar Conexão** para validar e depois em **Salvar para a TV**.
+> Não é necessário root nem modificação destrutiva no firmware: o Sidee apenas pareia com a TV na rede local usando o PIN exibido na tela e registra o atalho do Web App em **Meus Apps**.
 
 ---
 
-## Passo 2: Registrar o App na Hisense U6QV com o Sidee
-1. No seu PC (conectado na mesma rede da TV), baixe o projeto Sidee:
+## Passo 1: Registrar o App na TV Hisense com o Sidee
+
+1. No seu PC (conectado à mesma rede Wi-Fi/cabo da TV), baixe o Sidee:
    ```bash
    git clone https://github.com/Empi9245/Sidee.git
    cd Sidee
    pip install -r requirements.txt
    ```
-2. Ligue a TV Hisense U6QV na mesma rede local e rode o Sidee (seguindo o comando principal do repositório, ex. `python sidee.py`).
-3. Quando o Sidee encontrar a TV, digite o **PIN de 4 dígitos** exibido na tela da Hisense para parear.
-4. No painel/menu do Sidee, adicione um novo app personalizado com estes dados:
-   - **App Name:** `VidaaStream`
-   - **App ID:** `vidaastream_iptv`
-   - **App URL:** `http://192.168.1.1:8088/`
-   - **Icon URL:** `http://192.168.1.1:8088/icon.svg`
-5. Salve/instale e reinicie a TV (se o Sidee solicitar).
+2. Ligue a TV Hisense e execute o Sidee (`python sidee.py`).
+3. Quando o Sidee localizar a TV, digite o **PIN de 4 dígitos** exibido na tela da Hisense para parear.
+4. Adicione um novo app personalizado com os dados da sua hospedagem:
+   - **App Name:** `LumaPlay`
+   - **App ID:** `lumaplay_tv`
+   - **App URL:** `https://SEU-SERVIDOR/` *(ou `http://IP-LOCAL:8088/`)*
+   - **Icon URL:** `https://SEU-SERVIDOR/icon.svg`
+5. Salve/instale e reinicie a TV (se solicitado).
 
-Pronto! O **VidaaStream** aparecerá em **Meus Apps** na tela inicial da Hisense U6QV, abrindo em tela cheia como um app nativo controlado 100% pelo controle remoto.
+O **LumaPlay** aparecerá em **Meus Apps** na tela inicial da Hisense, abrindo em tela cheia controlado 100% pelo controle remoto.
 
 ---
 
-## Dicas de Uso no Controle Remoto
-- **Setas (D-Pad):** Navegar entre menu lateral, categorias, canais, filmes e episódios.
-- **OK / Enter:** Abrir item ou pausar/mostrar controles no player.
-- **Voltar:** Fecha o player ou volta para a tela anterior / menu lateral.
-- **CH+ / CH- (ou setas Cima/Baixo no player ao vivo):** Zapping rápido entre canais da categoria atual (incluindo sua lista **★ Favoritos**).
-- **Setas Esquerda/Direita no player (Filmes/Séries):** Avança ou retrocede 15 segundos.
+## Passo 2: Parear sua TV pelo Celular (QR Code + Device ID + PIN)
+
+1. Abra o **LumaPlay** na TV Hisense.
+2. Na primeira abertura, a TV exibirá um **QR Code**, o **Device ID** (ex.: `LP-A4:3F:9C:12`) e o **PIN de Pareamento**.
+3. Aponte a câmera do celular para o QR Code (ou acesse `/setup.html` e digite o Device ID + PIN).
+4. Preencha a **URL do servidor**, **Usuário** e **Senha** Xtream Codes, clique em **Testar Conexão** e depois em **Salvar para a TV**.
+5. Na TV, clique em **Já configurei — Recarregar** — pronto!
